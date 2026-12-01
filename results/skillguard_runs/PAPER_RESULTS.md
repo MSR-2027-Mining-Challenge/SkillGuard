@@ -2,6 +2,8 @@
 
 All numbers are reproducible from committed scripts and data. All precision and recall figures rest on blind AI-assisted labels: agreement with a second AI rater is detection κ 0.89 (held-out) and 0.89 (development). None is human-validated. SkillGuard findings are capabilities, not confirmed vulnerabilities.
 
+**Paper draft basis:** [`PAPER_RESULTS_BY_RQ.md`](PAPER_RESULTS_BY_RQ.md) — findings by RQ1–RQ3, contributions, competitor positioning (incl. Sanko & Tian 2026), remaining necessary work, rename proposal.
+
 ## Headline numbers
 
 | Claim | Value | Source |
