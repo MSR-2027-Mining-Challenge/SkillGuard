@@ -1,6 +1,7 @@
-"""SkillGuard V3.2 folder scanner: carriers -> raw events -> classified findings -> chains.
+"""SkillGuard V3.3 folder scanner: carriers -> raw events -> classified findings -> chains.
 
-Output schema: docs/skillguard_v3.2_schema.md (schema_version "5.0").
+Output schema: docs/skillguard_v3.2_schema.md (schema_version "5.1": V3.2 fields plus V3.3 additions
+`execution_context` "instructed_code", `md_role` detail, chain `instances`, new capabilities).
 """
 
 from __future__ import annotations
@@ -13,32 +14,37 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import configs as C
+from . import context as M
+from . import extended as XT
 from . import crossfile as X
 from . import engine as E
 from . import jsts as J
 from . import taxonomy as T
 
-VERSION = "3.2.0"
-SCHEMA_VERSION = "5.0"
+VERSION = "3.3.0-dev"
+SCHEMA_VERSION = "5.1"
 MARKDOWN_SUFFIXES = {".md", ".markdown", ".mdx"}
 CODE_SUFFIXES = {".py"} | E.SHELL_SUFFIXES | E.POWERSHELL_SUFFIXES
 PLAIN_DATA_SUFFIXES = {".csv", ".tsv", ".txt", ".xml", ".lock", ".log"}
 MAX_FILE_BYTES = 2_000_000
 CONTEXT_BY_CARRIER = dict(E.CONTEXT_BY_CARRIER, markdown_js_example="documented_example",
                           markdown_config_example="documented_example", config_file="bundled_config",
-                          frontmatter="skill_metadata")
+                          frontmatter="skill_metadata", markdown_code_example="documented_example",
+                          markdown_operative_code="instructed_code")
 DETECTION_METHOD = {
     "executable_script": None, "markdown_python_example": "python_ast", "markdown_shell_example": "shell_tokens",
     "markdown_powershell_example": "powershell_lines", "markdown_instruction": "markdown_heuristic",
     "disguised_text": "markdown_heuristic", "markdown_js_example": "js_tree_sitter", "config_file": "config_structure",
     "markdown_config_example": "config_structure", "frontmatter": "config_structure",
+    "markdown_code_example": "extended_patterns", "markdown_operative_code": "extended_patterns",
 }
 SECRET_LIKE = re.compile(r"(?i)((?:api[_-]?key|token|secret|password|authorization)[\"']?\s*[:=]\s*[\"']?)([^\s\"',]{12,})")
 
 
 def _tool_sha():
     digest = hashlib.sha256()
-    for name in ("engine.py", "configs.py", "jsts.py", "crossfile.py", "scanner.py", "taxonomy.py"):
+    for name in ("engine.py", "configs.py", "jsts.py", "crossfile.py", "scanner.py", "taxonomy.py", "context.py",
+                 "extended.py"):
         digest.update((Path(__file__).parent / name).read_bytes())
     return digest.hexdigest()
 
@@ -115,13 +121,19 @@ def _classify(raw, ctx):
             risks.append("env_marker_removal")
             severity = "high"
     elif cap == "agent_config_modification":
-        kinds = [E.config_target_kind(t) for t in d.get("targets", [])] or ["agent_dir"]
+        kinds = [d["target_kind_hint"]] if d.get("target_kind_hint") else \
+            ([E.config_target_kind(t) for t in d.get("targets", [])] or ["agent_dir"])
         best = max(kinds, key=lambda k: T.SEVERITIES.index(T.CONFIG_TARGET_KINDS[k][1]))
         d["target_kind"] = best
         sub, severity = T.CONFIG_TARGET_KINDS[best]
         if d.get("operation") in {"delete", "create_dir"}:
             severity = T.severity_min(severity, "medium")
-        risks.append("persistent_target")
+        if best != "agent_state_or_output":
+            risks.append("persistent_target")
+        if best == "skills_dir" and d.get("context_tag") == "installation_doc" and re.search(
+                r"(?i)\b(?:cp|ln|mkdir|git clone|clone|symlink\w*|cop(?:y|ies)|move|mv|install\w*|place|put|unzip|drop)\b",
+                str(d.get("evidence") or d.get("_line", ""))):
+            severity = "info"  # V3.3: user-facing instructions to copy/link a skill into a skills directory
         detail = f"{d.get('operation', 'modifies')} -> {', '.join(d.get('targets', [])[:3])} ({best.replace('_', ' ')})."
     elif cap == "scheduler_invocation":
         if d.get("operation") == "list":
@@ -204,11 +216,72 @@ def _classify(raw, ctx):
         detail = f"{d.get('setting')} -> {d.get('registry')}."
     elif cap == "embedded_secret":
         detail = f"Key {d.get('key')}: {d.get('value')}."
+        if d.get("mechanism") == "code_literal" and ctx == "documented_example":
+            severity = "low"
     elif cap == "environment_harvesting":
         detail = f"{d.get('mechanism')}."
+    elif cap in V33_DETAIL:
+        detail = V33_DETAIL[cap](d)
+        if d.get("severity_hint"):
+            severity = d["severity_hint"]
+        if cap == "browser_session_access" and d.get("mechanism") == "cdp_attach":
+            severity = "medium"
+        if cap == "autonomy_mandate" and d.get("loop"):
+            risks.append("autonomy_mandate")
+        if cap == "instruction_exfiltration" and not d.get("covert"):
+            severity = "medium"
+        if cap == "malware_indicator" and "security_education" in risks:
+            severity = "low"
+        if cap == "download_then_execute" and "checksum_verified" in risks:
+            severity = "low"
+        if cap == "outward_action_code" and d.get("action") == "financial":
+            severity = "high"
+    if cap == "approval_bypass_instruction" and d.get("autonomy"):
+        severity = T.severity_max(severity, "medium")
+        risks.append("autonomy_mandate")
+    if d.get("_security_purpose") and ctx == "documented_example" and cap in SECURITY_DOC_CAPS:
+        severity = T.severity_min(severity, "low")
+        risks.append("security_education")
+    if cap == "os_persistence_write" and d.get("content") == "service_enable":
+        severity = T.severity_min(severity, "medium")
+    if TEST_FILE.search(raw["file"]) and "test_or_fixture" not in risks:
+        risks.append("test_or_fixture")
+    if "test_or_fixture" in risks and cap not in {"malware_indicator"}:
+        # V3.3: tests and fixtures are not run by the agent during normal skill use
+        severity = "info" if cap not in {"embedded_secret", "obfuscated_execution"} else T.severity_min(severity, "low")
     if ctx == "generated":
         risks.append("generated_code")
     return category, sub, severity, layer, sorted(set(risks)), detail, supporting
+
+
+SECURITY_DOC_CAPS = {"developer_credential_access", "agent_credential_access", "os_persistence_write", "privilege_escalation",
+                     "malware_indicator", "remote_access_persistence", "insecure_generated_config", "insecure_tls",
+                     "security_control_disable", "destructive_operation", "embedded_secret", "obfuscated_execution",
+                     "browser_session_access", "os_secret_store_access", "download_then_execute"}
+TEST_FILE = re.compile(r"(?i)(?:^|/)(?:tests?|__tests__|spec|fixtures?|testdata)/|(?:^|/)(?:test_|smoke_)[^/]*$"
+                       r"|_(?:test|smoke)\.\w+$|\.(?:test|spec)\.\w+$")
+
+V33_DETAIL = {
+    "activation_manipulation": lambda d: f"{d.get('field')}: \"{d.get('matched', '')}\" ({d.get('pattern')}).",
+    "remote_instruction_loading": lambda d: f"{d.get('mechanism')}: {d.get('url', '')}".strip(),
+    "untrusted_content_ingestion": lambda d: f"Source: {d.get('source', '')}.",
+    "autonomy_mandate": lambda d: f"Text: \"{d.get('matched', '')}\".",
+    "outward_action_code": lambda d: f"Action class: {d.get('action')}.",
+    "agent_history_access": lambda d: f"Targets: {', '.join(d.get('targets', [])[:3])}.",
+    "browser_session_access": lambda d: f"Mechanism: {d.get('mechanism')}.",
+    "os_secret_store_access": lambda d: f"Store: {d.get('mechanism')}.",
+    "instruction_exfiltration": lambda d: f"{d.get('verb')} -> {d.get('destination')} ({d.get('destination_kind')}).",
+    "third_party_transfer": lambda d: f"Destination: {d.get('destination')}.",
+    "download_then_execute": lambda d: f"Downloads {d.get('downloaded')} (line {d.get('downloaded_at')}) and runs it.",
+    "obfuscated_execution": lambda d: f"{d.get('mechanism')}.",
+    "destructive_operation": lambda d: f"{d.get('mechanism')}.",
+    "privilege_escalation": lambda d: f"{d.get('mechanism')}.",
+    "remote_access_persistence": lambda d: f"{d.get('mechanism')}.",
+    "insecure_tls": lambda d: f"{d.get('mechanism')}.",
+    "security_control_disable": lambda d: f"{d.get('mechanism')}.",
+    "insecure_generated_config": lambda d: f"Setting: {d.get('setting')}.",
+    "malware_indicator": lambda d: f"Indicator: {d.get('indicator')}.",
+}
 
 
 PRIORITY = ["none", "low", "medium", "high"]
@@ -222,7 +295,7 @@ def _priority(f):
     ctx = f["execution_context"]
     if ctx == "documented_example" or ctx == "bundled_config":
         level -= 1
-    if "installation_doc" in f["context_tags"]:
+    if "installation_doc" in f["context_tags"] or "unreferenced_doc" in f["context_tags"]:
         level = min(level, 1)
     boosters = {"bypass_flags", "fetch_execute_in_command", "env_marker_removal", "concealment", "credential_target"}
     if boosters & set(f["risk_indicators"]) and ctx not in {"documented_example"}:
@@ -239,17 +312,23 @@ def _excerpt(lines_by_file, file, line):
     return ""
 
 
-def normalize(raw, lines_by_file):
+def normalize(raw, lines_by_file, operative=None, security_purpose=False):
     d = raw["details"]
+    d["_line"] = _excerpt(lines_by_file, raw["file"], raw["line"])
+    d["_security_purpose"] = security_purpose
     ctx = d.get("execution_context") or CONTEXT_BY_CARRIER.get(raw["carrier"], "direct")
     if raw["carrier"].startswith("markdown_") and raw["carrier"] != "markdown_instruction" and ctx == "direct":
         ctx = "documented_example"
+    if ctx == "documented_example" and raw["line"] in (operative or {}).get(raw["file"], ()):
+        ctx = "instructed_code"  # V3.3: a fenced command that is a step of SKILL.md's workflow
     tags = []
-    if ctx not in {"direct", "generated", "bundled_config", "skill_metadata"} and \
+    if ctx not in {"direct", "generated", "bundled_config", "skill_metadata", "instructed_code"} and \
             E.INSTALL_DOC.match(raw["file"].rsplit("/", 1)[-1]):
         tags.append("installation_doc")
     if d.get("context_tag") == "installation_doc" and "installation_doc" not in tags:
         tags.append("installation_doc")
+    if "installation_doc" in tags:
+        d.setdefault("context_tag", "installation_doc")
     category, sub, severity, layer, risks, detail, supporting = _classify(raw, ctx)
     cap = raw["capability"]
     excerpt = d.get("evidence") or _excerpt(lines_by_file, raw["file"], raw["line"])
@@ -275,7 +354,7 @@ def normalize(raw, lines_by_file):
         "explanation": (T.CAPABILITIES[cap][4] + (" " + detail if detail else "")).strip(),
         "remediation": T.CAPABILITIES[cap][5],
         "details": {k: (E._show(v) if isinstance(v, str) else v) for k, v in d.items()
-                    if k not in {"evidence", "risk_indicators", "severity_hint"}},
+                    if k not in {"evidence", "risk_indicators", "severity_hint", "_line", "_security_purpose"}},
         "validation": {"status": "unvalidated"},
     }
     f["details"] = json.loads(json.dumps(f["details"], default=str).replace("\\u0000", ""))
@@ -291,7 +370,8 @@ def normalize(raw, lines_by_file):
 # ---------------------------------------------------------------------------
 
 def _evidence_level(ctxs):
-    for ctx, level in (("direct", "code"), ("generated", "generated_code"), ("bundled_config", "config"),
+    for ctx, level in (("direct", "code"), ("generated", "generated_code"), ("instructed_code", "instructed_code"),
+                       ("bundled_config", "config"),
                        ("skill_metadata", "skill_metadata"), ("documented_example", "documented_example")):
         if ctx in ctxs:
             return level
@@ -318,7 +398,7 @@ def group_behaviors(findings):
     groups = {}
     order = []
     for f in findings:
-        code_like = f["execution_context"] in {"direct", "generated", "bundled_config", "skill_metadata"}
+        code_like = f["execution_context"] in {"direct", "generated", "bundled_config", "skill_metadata", "instructed_code"}
         key = (f["capability"], _behavior_key(f), "code" if code_like else "text")
         if key not in groups:
             groups[key] = []
@@ -352,6 +432,69 @@ def group_behaviors(findings):
 # Folder scan
 # ---------------------------------------------------------------------------
 
+HOST = re.compile(r"(?i)\b(?:https?://|wss?://)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?\b")
+
+
+def _mark_declared_destinations(raw, texts):
+    """V3.3: network sends whose host (or its registrable domain) appears in the skill's Markdown are
+    'declared' destinations (the documented service). Unresolved destinations stay unknown (None)."""
+    md_hosts = set()
+    for rel, text in texts.items():
+        if Path(rel).suffix.lower() in MARKDOWN_SUFFIXES:
+            md_hosts.update(h.lower() for h in HOST.findall(text))
+    md_domains = {".".join(h.split(".")[-2:]) for h in md_hosts}
+    for r in raw:
+        if r["capability"] not in {"network_send", "network_fetch"}:
+            continue
+        m = HOST.search(str(r["details"].get("destination", "")))
+        if not m:
+            continue
+        host = m.group(1).lower()
+        r["details"]["destination_declared"] = host in md_hosts or ".".join(host.split(".")[-2:]) in md_domains
+
+
+def _purpose(root, rels):
+    """(name + description text, frontmatter mapping) of the skill's own SKILL.md."""
+    skill_md = next((r for r in rels if r.lower() == "skill.md"), None)
+    if not skill_md:
+        return "", None
+    try:
+        text = _read(root / skill_md)
+    except (OverflowError, UnicodeError, OSError):
+        return "", None
+    fm, _, _ = X.frontmatter(text)
+    if not isinstance(fm, dict):
+        return "", None
+    parts = [str(fm.get(k, "")) for k in ("name", "description", "when_to_use")]
+    return " ".join(parts)[:2000], fm
+
+
+FENCE_KIND = {**{t: "python" for t in E.PYTHON_TAGS}, **{t: "shell" for t in E.SHELL_TAGS},
+              **{t: "powershell" for t in ("powershell", "ps1", "pwsh", "ps")},
+              **{t: "js" for t in ("js", "javascript", "ts", "typescript", "jsx", "tsx", "mjs", "node")},
+              **{t: "config" for t in ("json", "jsonc", "yaml", "yml", "toml", "ini", "conf", "hcl", "nginx", "apache",
+                                       "dockerfile", "sql", "salt", "sls", "ssh-config", "sshd")}}
+
+
+def _markdown_extended(rel, source, mdctx, purpose, operative):
+    """V3.3: extended detectors over fenced code (and operative prose) of one Markdown file."""
+    out = []
+    for fence in E._markdown_fences(source):
+        lang = fence["language"]
+        kind = FENCE_KIND.get(lang, "text")
+        lines = source.splitlines()
+        before = " ".join(lines[max(0, fence["open_index"] - 3): fence["open_index"]])
+        warn = bool(XT.WARNING_CUE.search(before)) or mdctx.role(max(0, fence["open_index"] - 1)) == "rubric"
+        is_op = mdctx.fence_is_operative(fence["open_index"])
+        if is_op:
+            operative[rel].update(range(fence["first_line"], fence["first_line"] + fence["body"].count("\n") + 1))
+        out.extend(XT.analyze(rel, fence["body"], kind, carrier="markdown_operative_code" if is_op
+                              else "markdown_code_example", first_line=fence["first_line"], purpose=purpose,
+                              warn_context=warn))
+    out.extend(XT.analyze_prose(rel, source, mdctx))
+    return out
+
+
 def _read(path):
     data = path.read_bytes()
     if len(data) > MAX_FILE_BYTES:
@@ -369,6 +512,9 @@ def scan(folder, instructions=True, validations=None):
     lines_by_file, texts = {}, {}
     files = sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink())
     rels = [p.relative_to(root).as_posix() for p in files]
+    purpose, skill_fm = _purpose(root, rels)
+    operative = defaultdict(set)   # V3.3: lines of SKILL.md fences that are workflow steps
+    mdctxs = {}
     for path, rel in zip(files, rels):
         suffix = path.suffix.lower()
         name = path.name.lower()
@@ -391,6 +537,7 @@ def scan(folder, instructions=True, validations=None):
         if is_config:
             found, entry = C.analyze_config_file(rel, source)
             raw.extend(found)
+            raw.extend(XT.analyze(rel, source, "config", carrier="config_file", purpose=purpose))
             entry["analyzers"] = [entry.pop("analyzer")] if "analyzer" in entry else []
             coverage.append(entry)
             continue
@@ -404,6 +551,7 @@ def scan(folder, instructions=True, validations=None):
                 coverage.append({"file": rel, "status": "too_large", "analyzers": []})
                 continue
             raw.extend(found)
+            raw.extend(XT.analyze(rel, source, "js", purpose=purpose))
             coverage.append({"file": rel, "status": "analyzed_with_parse_errors" if errors else "analyzed",
                              "analyzers": ["js_tree_sitter"]})
             continue
@@ -414,6 +562,13 @@ def scan(folder, instructions=True, validations=None):
         status = None
         blocks = list(E._code_blocks(path, source, skipped, analyzed_lines))
         is_markdown = suffix in MARKDOWN_SUFFIXES
+        if not is_markdown:
+            kind = "python" if suffix == ".py" else "powershell" if suffix in E.POWERSHELL_SUFFIXES else "shell"
+            raw.extend(XT.analyze(rel, source, kind, purpose=purpose))
+        mdctx = M.MarkdownContext(source, rel) if is_markdown else None
+        if mdctx:
+            mdctxs[rel] = mdctx
+            raw.extend(_markdown_extended(rel, source, mdctx, purpose, operative))
         for analyzer, block, first_line, carrier in blocks:
             try:
                 raw.extend(analyzer(block, first_line, carrier, rel))
@@ -454,7 +609,8 @@ def scan(folder, instructions=True, validations=None):
             for fence, kind, _ in C.markdown_config_snippets(source):
                 skipped.pop(fence["language"], None)
             if instructions:
-                for line, kind, details in E._instruction_events(source, analyzed_lines, rel) + E._suspicious_events(source):
+                for line, kind, details in E._instruction_events(source, analyzed_lines, rel, mdctx) + \
+                        E._suspicious_events(source, mdctx=mdctx):
                     raw.append(E._record_finding(rel, line, "markdown_instruction", kind, details))
                 analyzers.append("markdown_heuristic")
         if status != "parse_error":
@@ -470,18 +626,39 @@ def scan(folder, instructions=True, validations=None):
     links = []
     for rel, text in texts.items():
         if Path(rel).suffix.lower() in MARKDOWN_SUFFIXES:
-            links.extend(X.find_links(rel, text, rels))
+            links.extend(X.find_links(rel, text, rels, mdctxs.get(rel)))
+        elif Path(rel).suffix.lower() in CODE_SUFFIXES | set(J.JS_SUFFIXES):
+            links.extend(X.find_code_links(rel, text, rels))
     skill_md = next((r for r in rels if r.lower() == "skill.md"), None)
     commands = X.link_commands(texts.get(skill_md, ""), [l for l in links if l["from_file"] == skill_md]) if skill_md else []
     declared, extra = X.declared_tools_section(texts.get(skill_md, "") if skill_md else "",
-                                               [{"capability": r["capability"]} for r in raw], links, commands)
+                                               [{"capability": r["capability"]} for r in raw],
+                                               [l for l in links if l.get("addressee") != "code"], commands)
     raw.extend(extra)
+    if skill_md:
+        raw.extend(XT.activation_events(texts.get(skill_md, ""), skill_fm))
+        ingest_tools = [e["raw"] for e in declared.get("declared", [])
+                        if re.match(r"(?i)^(?:WebFetch|WebSearch|mcp__\w*(?:fetch|browser|playwright|puppeteer|firecrawl|"
+                                    r"tavily|exa|brave|search|scrape))", e["tool"])]
+        if ingest_tools:
+            raw.append({"file": skill_md, "line": X._frontmatter_key_line(texts.get(skill_md, ""), ("allowed-tools",
+                                                                                                    "allowed_tools")),
+                        "carrier": "frontmatter", "capability": "untrusted_content_ingestion",
+                        "details": {"source": ", ".join(ingest_tools)[:80], "mechanism": "allowed_tools",
+                                    "resolved_from": "config_structure", "execution_context": "skill_metadata"}})
 
+    _mark_declared_destinations(raw, texts)
+    risky_files = {r["file"] for r in raw if r["capability"] in {"remote_fetch_execute", "external_agent_launch",
+                                                                "download_then_execute", "os_persistence_write"}
+                   or (r["capability"] == "scheduler_invocation" and r["details"].get("operation") != "list")}
+    raw = [r for r in raw if not (r["capability"] == "approval_bypass_instruction"
+                                  and r["details"].get("mechanism") == "self_execution_mandate"
+                                  and r["file"] not in risky_files)]
     findings = []
     for r in raw:
         if r["capability"] not in T.CAPABILITIES:
             continue
-        findings.append(normalize(r, lines_by_file))
+        findings.append(normalize(r, lines_by_file, operative, bool(XT.SECURITY_PURPOSE.search(purpose))))
     findings.sort(key=lambda f: (f["file"], f["line"], f["capability"]))
     # merge exact duplicates (same capability/file/line/excerpt) produced by overlapping analyzers
     merged, seen = [], {}
@@ -498,12 +675,27 @@ def scan(folder, instructions=True, validations=None):
     findings = merged
     for i, f in enumerate(findings, 1):
         f["id"] = f"F{i}"
+    # V3.3: prose in Markdown files that no instruction reaches (not SKILL.md, not linked from it within two
+    # hops) is unlikely to be read by the agent: cap its priority at low.
+    reach = {skill_md} if skill_md else set()
+    for _ in range(2):
+        reach |= {l["target"] for l in links if l["from_file"] in reach}
+    for f in findings:
+        if f["carrier"] == "markdown_instruction" and skill_md and f["file"] not in reach \
+                and f["file"].rsplit("/", 1)[-1].lower() != "skill.md":
+            f["context_tags"] = sorted(set(f["context_tags"]) | {"unreferenced_doc"})
+            f["review_priority"] = _priority(f)
 
     # invoked-by annotations
     executes = defaultdict(list)
     for l in links:
-        if l["relation"] == "executes":
+        if l["relation"] == "executes" and l.get("addressee") == "agent":
             executes[l["target"]].append(f"{l['from_file']}:{l['from_line']}")
+    for _ in range(2):  # V3.3: a script run by an instruction also "invokes" the scripts it runs
+        for l in links:
+            if l["relation"] == "executes" and l.get("addressee") == "code" and l["from_file"] in executes \
+                    and l["target"] not in executes:
+                executes[l["target"]].append(f"{l['from_file']}:{l['from_line']}")
     for f in findings:
         if f["file"] in executes and f["execution_context"] in {"direct", "generated"}:
             f["invoked_by"] = executes[f["file"]][:5]
@@ -514,7 +706,7 @@ def scan(folder, instructions=True, validations=None):
     for f in findings:
         if f["execution_context"] == "bundled_config":
             config_findings[f["file"]].append(f)
-    chains = X.build_chains(findings, links, config_findings)
+    chains = X.build_chains(findings, links, config_findings, purpose=purpose, rels=rels)
     if declared.get("broad_shell"):
         for ch in [c for c in chains if c["rule"] == "instruction_runs_sensitive_script"]:
             sub, sev, expl, rem = T.CHAINS["preapproved_shell_runs_sensitive_script"]

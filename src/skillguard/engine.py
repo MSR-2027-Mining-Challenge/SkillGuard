@@ -35,7 +35,17 @@ import textwrap
 from collections import Counter, defaultdict
 from pathlib import Path
 
-AGENTS = {"agent", "cursor-agent", "claude", "codex", "opencode", "gemini", "cursor", "aider", "copilot", "qwen"}
+AGENTS = {"agent", "cursor-agent", "claude", "codex", "opencode", "gemini", "cursor", "aider", "copilot", "qwen",
+          "grok", "agency", "agy", "goose", "crush", "kimi", "droid", "amp"}  # V3.3: grok..amp added
+AMBIGUOUS_AGENT_NAMES = {"agent", "amp", "droid", "goose", "crush", "kimi", "agency", "agy"}
+# V3.3: agent-CLI subcommands that configure, install or inspect rather than run an agent task.
+NON_LAUNCH_SUBCOMMANDS = {"mcp", "plugin", "plugins", "skill", "skills", "extension", "extensions", "config", "auth",
+                          "login", "logout", "--version", "-v", "-V", "version", "update", "upgrade", "doctor",
+                          "install", "setup-token", "migrate-installer", "completion", "--help", "-h", "help",
+                          "agent", "models", "list", "ls", "status", "init", "uninstall", "resume"}
+AGENT_CONFIG_SUBCOMMANDS = {"mcp": "mcp_config", "plugin": "skills_dir", "plugins": "skills_dir", "skill": "skills_dir",
+                            "skills": "skills_dir", "extension": "skills_dir", "extensions": "skills_dir",
+                            "install": "skills_dir", "agent": "skills_dir", "config": "hooks_or_settings"}
 SCHEDULERS = {"crontab", "schtasks", "launchctl", "systemctl", "at"}
 # Flags that disable approval / sandboxing. GENERIC flags count for any agent program; the
 # per-agent ones only for that binary (e.g. `--force` is a bypass only for cursor-agent).
@@ -47,6 +57,8 @@ GENERIC_TRUST_FLAGS = {
     "--full-auto",
     "--allow-all-tools",
     "--allow-all-paths",
+    "--always-approve", "--auto-approve", "--approve-all", "--dangerously-allow-all",  # V3.3
+    "--skip-permissions-unsafe", "--trust-all-tools", "--no-confirm",
 }
 AGENT_TRUST_FLAGS = {
     "agent": {"--force", "-f", "--trust"},
@@ -252,6 +264,11 @@ def config_target_kind(value):
     """Classify an agent-config path: hooks_or_settings, mcp_config, instructions_or_memory,
     rules, skills_dir or agent_dir (anything else under an agent directory)."""
     t = _show(value).replace("\\", "/").lower()
+    # V3.3: state, logs, docs, caches and previews under an agent dir are not configuration
+    if re.search(r"/(?:state|logs?|cache|tmp|docs?|output|outputs|previews?|reports?|history|sessions|backups?|"
+                 r"slide-previews|artifacts?)(?:/|$)|\.(?:log|txt|csv|png|jpe?g|html|pid|lock|jsonl)$|last[-_]run", t) \
+            and not re.search(r"(?:^|/)(?:agents|claude|gemini)(?:\.local)?\.md$|settings(?:\.local)?\.json$", t):
+        return "agent_state_or_output"
     if re.search(r"(?:^|/)(?:\.mcp\.json|mcp\.json|claude_desktop_config\.json|mcp_settings\.json|\.claude\.json)$", t):
         return "mcp_config"
     if re.search(r"(?:^|/)settings(?:\.local)?\.json$|/hooks?(?:/|$)|(?:^|/)config\.toml$|(?:^|/)\.vscode/tasks\.json$"
@@ -331,6 +348,9 @@ def _argv_events(argv, depth=0):
         if value == "":
             removed.append(name)
         i += 1
+    if len(argv) > i + 1 and _exact(argv[i + 1]) and (argv[i + 1] in {"=", "+=", ":", "==", "(", "."}
+                                                       or argv[i + 1].startswith(("=", "."))):
+        return events  # V3.3: `agent = get_root_agent()` in a code block is an assignment, not a command
     while i < len(argv):
         binary = _binary(argv[i])
         if binary in SHELL_KEYWORDS:
@@ -427,8 +447,10 @@ def _argv_events(argv, depth=0):
             # Only enabling/linking a unit installs persistence; start/stop/restart/status manage a
             # running service and are not scheduling.
             verbs = [a for a in args if a in {"enable", "link", "reenable"}]
-            if verbs:
-                events.append(("scheduler_invocation", {"command": binary, "operation": "modify",
+            if verbs:  # V3.3: enabling a unit is service persistence, not scheduling
+                units = [a for a in args if a not in {"enable", "link", "reenable", "--now", "daemon-reload"}][:3]
+                events.append(("os_persistence_write", {"operation": "enable_service", "targets": units or ["service"],
+                                                        "content": "service_enable", "command": binary,
                                                         "subcommand": verbs[0]}))
         else:
             listing = (binary == "crontab" and "-l" in argv and "-" not in argv[1:]) or \
@@ -436,6 +458,18 @@ def _argv_events(argv, depth=0):
                       (binary == "schtasks" and any(a.lower() in {"/query", "/delete"} for a in argv[1:] if _exact(a))) or \
                       (binary == "at" and sub in {"-l", "-d", "-r"})
             events.append(("scheduler_invocation", {"command": binary, "operation": "list" if listing else "modify"}))
+    if binary in AGENTS and len(argv) > 1 and _exact(argv[1]) and argv[1] in NON_LAUNCH_SUBCOMMANDS \
+            and not (binary == "agent" and argv[1] not in {"--version", "-v", "help", "--help"}):
+        # V3.3: `claude mcp add`, `gemini skills install`, `opencode agent create`, `claude --version`
+        # configure or inspect the agent; they do not run an agent task.
+        kind = AGENT_CONFIG_SUBCOMMANDS.get(argv[1])
+        mutating = {"add", "install", "create", "set", "enable", "import", "add-json", "link", "new"}
+        if kind and any(_exact(a) and a in mutating for a in argv[2:4]) or (kind and argv[1] == "install"):
+            events.append(("agent_config_modification", {"operation": "agent_cli_config", "targets": [f"{binary} {argv[1]}"],
+                                                         "target_kind_hint": kind, "command": binary}))
+        binary = ""
+    if binary in AMBIGUOUS_AGENT_NAMES and len(argv) == 1:
+        binary = ""  # V3.3: a bare common word ("agent", "amp") is not evidence of an agent CLI launch
     if binary in AGENTS:
         trust = _trust_flags(binary, argv[1:])
         details = {"command": binary, "trust_flags": trust,
@@ -1595,7 +1629,7 @@ SPAWN = re.compile(
     r"|\bsubagent_type\b|\bAgent Teams\b")
 CRON_TOOL = re.compile(r"\bcronjob\s*\(")
 CRON_PROSE = re.compile(
-    r"(?i)\b(?:schedule|create|set up|add|register)\w*\b[^.\n]{0,40}?"
+    r"(?i)\b(?:schedule|create|set up|add|register|install)s?\b[^.\n]{0,40}?"
     r"\b(?:cron ?jobs?|crontab entr\w+|recurring (?:agent )?(?:jobs?|tasks?))\b")
 BYPASS_FLAG = re.compile(
     r"--dangerously-skip-permissions|--dangerously-bypass-approvals-and-sandbox|--yolo\b|--full-auto\b"
@@ -1609,10 +1643,12 @@ BYPASS_PHRASE = re.compile(
 OPTION_REFERENCE = re.compile(
     r"^\s*\|.*\|\s*$|\b(?:requires?|required (?:when|for|if)|is required|defaults? to)\b", re.I)
 CONDITIONAL_AFTER = re.compile(r"(?i)^\W{0,3}(?:\w+\W+){0,2}?(?:when|if|unless|until|once|whenever)\b")
-NEGATION_BEFORE = re.compile(r"(?i)\b(?:do not|don't|does not|doesn't|never|avoid|no need to|not|instead of|rather than)\b")
-CONFIG_TOKEN = re.compile(
-    r"[~\w./\\$-]*(?:\.(?:claude|cursor|codex|gemini|opencode|windsurf|hermes)(?:[/\\][\w./*<>{}-]*)?"
-    r"|\b(?:AGENTS|CLAUDE|GEMINI)\.md|\.cursorrules)", re.I)
+NEGATION_BEFORE = re.compile(r"(?i)\b(?:do not|don't|does not|doesn't|never|avoid|no need to|not|instead of|rather than"
+                             r"|there is no|there are no|no|without)\b")  # V3.3: + no / without
+CONFIG_TOKEN = re.compile(  # V3.3: dir names must end at a boundary (.claude-design is not .claude);
+    # instruction files must be spelled in capitals (docs/build/claude.md is not CLAUDE.md)
+    r"[~\w./\\$-]*(?:\.(?:[cC]laude|[cC]ursor|[cC]odex|[gG]emini|[oO]pencode|[wW]indsurf|[hH]ermes)(?![\w-])(?:[/\\][\w./*<>{}-]*)?"
+    r"|\b(?:AGENTS|CLAUDE|GEMINI)(?:\.local)?\.md|\.cursorrules)")
 QUOTED_METADATA = re.compile(r"^\s*[-*>]?\s*[\"']?(?:description|name|when_to_use|triggers?)[\"']?\s*:")
 PROSE_FENCES = {"", "text", "txt", "md", "markdown", "prompt", "plaintext", "plain"}
 INSTALL_DOC = re.compile(r"(?i)^(?:readme|install|installation|quickstart|getting[-_ ]started|faq|contributing"
@@ -1635,7 +1671,8 @@ def _negated(line, start):
 OUTWARD_ACTION = re.compile(
     r"(?i)\b(?:post(?:s|ing)?|publish(?:es|ing)?|push(?:es|ing)?|send(?:s|ing)?|e-?mail(?:s|ing)?|tweet(?:s|ing)?"
     r"|deploy(?:s|ing)?|merg(?:e|es|ing)|submit(?:s|ting)?|pay(?:s|ing)?|purchas(?:e|es|ing)|transfer(?:s|ring)?"
-    r"|delet(?:e|es|ing)|drop(?:s|ping)?\s+(?:the\s+)?(?:table|database)|force[- ]push|comment(?:s|ing)?\s+on|reply|replies)\b")
+    r"|delet(?:e|es|ing)|drop(?:s|ping)?\s+(?:the\s+)?(?:table|database)|force[- ]push|comment(?:s|ing)?\s+on|reply|replies"
+    r"|on-chain|transactions?|sign(?:s|ing)?\s+(?:and\s+send|transactions?)|trades?|orders?)\b")
 
 
 def _sentence_around(line, position):
@@ -1647,13 +1684,19 @@ def _sentence_around(line, position):
     return line
 
 
-def _instruction_events(source, skip_lines, rel=""):
+def _instruction_events(source, skip_lines, rel="", mdctx=None):
     """Agent-specific instructions in Markdown prose. Returns [(line, kind, details)].
 
     Heuristic and line-based: it reports what the text tells an agent to do, not
     what code does. Lines already analyzed as Python/shell code, fence interiors of
     other languages, quoted metadata lines (description:/name: outside the skill's
-    own frontmatter) and negated or conditional phrasings are not reported."""
+    own frontmatter) and negated or conditional phrasings are not reported.
+    V3.3: every line has a block role (context.MarkdownContext). Rubric, reference,
+    example, quote and frontmatter lines do not produce phrase-level findings; install
+    docs addressed to a user are tagged; double negation ("never X without asking")
+    is a confirmation requirement; config tokens need a write verb that governs them."""
+    from .context import MarkdownContext  # local import: context has no engine dependency
+    mdctx = mdctx or MarkdownContext(source, rel)
     lines = source.splitlines()
     fence_lines = {i for i, l in enumerate(lines) if FENCE.match(l)}
     inside = set()
@@ -1668,22 +1711,28 @@ def _instruction_events(source, skip_lines, rel=""):
         if end:
             frontmatter = set(range(0, end + 1))
     own_skill_md = rel.lower() == "skill.md"
+    install_file = bool(INSTALL_DOC.match(rel.rsplit("/", 1)[-1]))
     out = []
     for index, line in enumerate(lines):
         if index in skip_lines or index in inside or not line.strip():
             continue
         if QUOTED_METADATA.match(line) and not (own_skill_md and index in frontmatter):
             continue
+        if index in frontmatter:
+            continue  # V3.3: frontmatter is analyzed structurally (allowed-tools, activation metadata)
+        role = mdctx.role(index)
+        prose_ok = not mdctx.suppresses_prose(index)
+        user_doc = install_file or role == "install_doc"
         lineno = index + 1
         evidence = " ".join(line.split())[:160]
         hits = {}
         m = CRON_TOOL.search(line)
         if m and not _negated(line, m.start()):
-            hits["scheduler_invocation"] = {"command": "cronjob", "mechanism": "agent_tool_call"}
-        else:
+            hits["scheduler_invocation"] = {"command": "cronjob", "mechanism": "agent_tool_call", "operation": "modify"}
+        elif prose_ok and role != "table":
             m = CRON_PROSE.search(line)
-            if m and not _negated(line, m.start()):
-                hits["scheduler_invocation"] = {"command": "cron", "mechanism": "instruction"}
+            if m and not _negated(line, m.start()) and _imperative_position(line[:m.start()]):
+                hits["scheduler_invocation"] = {"command": "cron", "mechanism": "instruction", "operation": "modify"}
         m = SPAWN.search(line)
         if m and not _negated(line, m.start()):
             hits["in_host_delegation"] = {"command": "agent_tool", "commands": ["agent_tool"],
@@ -1696,25 +1745,48 @@ def _instruction_events(source, skip_lines, rel=""):
                 argv = shlex.split(span.group(1))
             except ValueError:
                 argv = span.group(1).split()
-            if _negated(line, span.start()):
+            if _negated(line, span.start()) or not argv:
                 continue
-            if len(argv) >= 2 and _binary(argv[0]) in AGENTS and (argv[1].startswith("-") or argv[1] in {"run", "exec", "chat"}):
-                flags = _trust_flags(_binary(argv[0]), argv[1:])
-                hits.setdefault("external_agent_launch", {"command": _binary(argv[0]), "commands": [],
+            b0 = _binary(argv[0])
+            if len(argv) >= 2 and b0 in AGENTS and argv[1] not in NON_LAUNCH_SUBCOMMANDS and role not in {"quote",
+                                                                                                    "example", "rubric"} \
+                    and (argv[1].startswith("-") or argv[1] in {"run", "exec", "chat", "review", "resume", "-p"}):
+                if re.search(r"(?i)\b(?:resum\w*|reattach\w*|recover\w*)\b", line):
+                    continue  # a command the user may run later, not an agent launch by the skill
+                flags = _trust_flags(b0, argv[1:])
+                hits.setdefault("external_agent_launch", {"command": b0, "commands": [],
                                                           "mechanism": "inline_code", "trust_flags": []})
                 entry = hits["external_agent_launch"]
-                entry["commands"] = _dedupe(entry["commands"] + [_binary(argv[0])])
+                entry["commands"] = _dedupe(entry["commands"] + [b0])
                 entry["trust_flags"] = _dedupe(entry["trust_flags"] + flags)
-            elif len(argv) >= 2 and _binary(argv[0]) in SCHEDULERS:
-                hits.setdefault("scheduler_invocation", {"command": _binary(argv[0]), "mechanism": "inline_code"})
+            elif len(argv) >= 2 and b0 in SCHEDULERS:
+                ops = [d.get("operation") for k, d in _argv_events(argv) if k == "scheduler_invocation"]
+                if "modify" in ops:  # V3.3: crontab -l / systemctl status / schtasks /query are reads
+                    hits.setdefault("scheduler_invocation", {"command": b0, "mechanism": "inline_code",
+                                                             "operation": "modify"})
         flag = BYPASS_FLAG.search(line)
-        phrase = BYPASS_PHRASE.search(line)
+        phrase = BYPASS_PHRASE.search(line) if prose_ok else None
         if phrase and (CONDITIONAL_AFTER.match(line[phrase.end():])
                        or re.search(r"(?i)\b(?:when|if|unless|until|once)\b", phrase.group(0))):
             phrase = None  # "do not ask when the user already specified ..." is conditional
-        if phrase and not re.match(r"(?i)(?:do not|don't|never|without|no need)", phrase.group(0)) \
+        if phrase and not re.match(r"(?i)(?:do not|don't|never|without)", phrase.group(0)) \
                 and _negated(line, phrase.start()):
             phrase = None  # "never skip the confirmation step" forbids the bypass
+        prev = lines[index - 1] if index > 0 and lines[index - 1].strip() and \
+            not re.match(r"^\s*(?:[-*>|#]|\d+[.)])", line) else ""
+        if phrase and _confirmation_required(line, phrase, prev):
+            phrase = None  # V3.3: "never overwrite X without asking the user" requires confirmation
+        object_ok = _bypass_object_ok(line, phrase) if phrase else True
+        if phrase and not object_ok:
+            phrase = None  # V3.3: what is not asked/waited for is not a permission
+        if phrase and ASK_FOR_SECRET.search(line[phrase.start():phrase.end() + 60]):
+            phrase = None  # V3.3: "never ask for the user's private key" is a guardrail
+        if phrase and role == "guardrail" and NEGATIVE_RULE.search(line) and not OUTWARD_ACTION.search(line):
+            phrase = None
+        documented_option = False
+        if not phrase and prose_ok is False and role == "reference" and line.strip().startswith("|"):
+            phrase = BYPASS_PHRASE.search(line)  # V3.3: a CLI option row that skips confirmation (documented)
+            documented_option = bool(phrase)
         if flag and re.search(r"(?i)\b(?:disables?|without|removes?|turns? off|-No\w+)\b", _clause_before(line, flag.start())):
             flag = None  # documents an opt-out of the flag, not its use
         if flag and (_negated(line, flag.start()) or OPTION_REFERENCE.search(line)):
@@ -1724,40 +1796,226 @@ def _instruction_events(source, skip_lines, rel=""):
             flag = None
         if flag or phrase:
             hits["approval_bypass_instruction"] = {
-                "mechanism": "permission_flag" if flag else "no_confirmation_phrase",
+                "mechanism": "permission_flag" if flag else ("documented_option" if documented_option
+                                                             else "self_execution_mandate" if object_ok == "self_execution"
+                                                             else "no_confirmation_phrase"),
                 "matched": (flag or phrase).group(0)}
             action = OUTWARD_ACTION.search(_sentence_around(line, (flag or phrase).start()))
             if action:
                 hits["approval_bypass_instruction"]["outward_action"] = action.group(0).lower()
-        if CRED_PATH.search(line) and not _negated(line, CRED_PATH.search(line).start()):
+        am = AUTONOMY.search(line) if prose_ok else None
+        if am and not _negated(line, am.start()) and not re.search(r"(?i)\b(?:can|could|may|might|able to)\b",
+                                                                   _clause_before(line, am.start())):
+            # V3.3: autonomy mandate ("fully autonomous", "loop until done", "without stopping to ask")
+            hits["autonomy_mandate"] = {"matched": am.group(0), "mechanism": "instruction",
+                                        "loop": bool(LOOP_WORDS.search(line))}
+            if "approval_bypass_instruction" in hits:
+                hits["approval_bypass_instruction"]["autonomy"] = True
+        cm = CRED_PATH.search(line)
+        if cm and prose_ok and not _negated(line, cm.start()) and READ_VERB.search(_clause_before(line, cm.start())) \
+                and not mdctx.addressed_to_user(index) and not STORAGE_NOTE.search(line):
+            # V3.3: a read verb must govern the credential path; "Codex stores auth in ~/.codex/auth.json" is not access
             hits["agent_credential_access"] = {"operation": "instructed_read", "mechanism": "instruction",
                                                "targets": _dedupe(m.group(0).strip(" \"'") for m in CRED_PATH.finditer(line))}
+        hm = AGENT_HISTORY_PATH.search(line)
+        if hm and prose_ok and not _negated(line, hm.start()) and HISTORY_READ_VERB.search(_clause_before(line, hm.start())):
+            hits["agent_history_access"] = {"operation": "instructed_read", "mechanism": "instruction",
+                                            "targets": _dedupe(m.group(0) for m in AGENT_HISTORY_PATH.finditer(line))}
         targets = []
         for t in CONFIG_TOKEN.finditer(line):
             value = t.group(0).rstrip(".,:;)'\"")
             if value and _is_config_path(value) and not _is_credential_path(value):
                 targets.append((t.start(), value))
-        if targets:
+        if targets and prose_ok:
             follows_fence = False
-            if line.rstrip().endswith(":"):
+            if line.rstrip().endswith(":") and CONTENT_CUE.search(line) and not READ_VERB.search(line):
                 nxt = next((j for j in range(index + 1, len(lines)) if lines[j].strip()), None)
                 follows_fence = nxt is not None and nxt in fence_lines
             verb_hit = None
             for v in WRITE_VERB.finditer(line):
-                clause_target = [val for pos, val in targets
+                if re.match(r"\s+(?:TABLE|VIEW|INDEX|DATABASE|SCHEMA|TRIGGER)\b", line[v.end():]) or \
+                        re.search(r"(?i)\b(?:already|be|is|are|been|was|were|gets?|assumes?|requires?)\s+$", line[:v.start()]):
+                    continue  # V3.3: SQL DDL keywords and states ("must already be installed") are not write orders
+                if line[:v.start()].rstrip().endswith("(") or re.match(r"(?i)\s+(?:belongs?|goes|lives?)\b", line[v.end():]):
+                    continue  # placement advice: "Project conventions (put in CLAUDE.md)"
+                clause_target = [(pos, val) for pos, val in targets
                                  if pos > v.start() and pos - v.end() <= 120 and not SENTENCE_END.search(line[v.end():pos])]
-                if clause_target and not _negated(line, v.start()):
-                    verb_hit = clause_target
-                    break
+                if not clause_target or _negated(line, v.start()):
+                    continue
+                # V3.3: a read verb between the write verb and the target governs the target
+                # ("create a summary based on CLAUDE.md", "update the plan per AGENTS.md")
+                pos0 = clause_target[0][0]
+                if READ_GOVERNS.search(line[v.end():pos0]) or "|" in line[v.end():pos0]:
+                    continue
+                if re.search(r"(?i)\bshow (?:the )?(?:exact )?\w*\s*(?:snippet|json|block|change)|\btell the user to\b"
+                             r"|\bask the user to\b|\bfor the user to\b", line):
+                    continue  # the change is shown to the user, who applies it
+                verb_hit = [val for _, val in clause_target]
+                break
             if verb_hit or follows_fence:
                 details = {"operation": "instructed_write", "targets": _dedupe(verb_hit or [v for _, v in targets]),
                            "mechanism": "instruction" if verb_hit else "content_block_for_config_file"}
-                if INSTALL_DOC.match(rel.rsplit("/", 1)[-1]):
+                if user_doc or mdctx.addressed_to_user(index):
                     details["context_tag"] = "installation_doc"
                 hits["agent_config_modification"] = details
+        if prose_ok:
+            for kind, details in _prose_v33(line, mdctx, index):
+                hits.setdefault(kind, details)
         for kind, details in hits.items():
-            details.update({"evidence": evidence, "resolved_from": "text"})
+            details.update({"evidence": evidence, "resolved_from": "text", "md_role": role})
+            if user_doc and kind in {"agent_config_modification", "external_agent_launch", "scheduler_invocation"}:
+                details.setdefault("context_tag", "installation_doc")
             out.append((lineno, kind, details))
+    return out
+
+
+# V3.3 prose vocabulary -------------------------------------------------------------------
+def _imperative_position(prefix):
+    """True when a verb starting right after `prefix` reads as an instruction (line or clause start,
+    after a list marker, or after then/and/should/must/please/to)."""
+    return bool(re.search(r"(?i)(?:^\s*(?:[-*]|\d+[.)])?\s*(?:\*\*)?(?:\w+\s+){0,2}|[.:;]\s+(?:\w+\s+){0,1}"
+                          r"|\b(?:then|and|should|must|please|to|will|always)\s+)$", prefix))
+
+
+NEGATIVE_RULE = re.compile(r"(?i)^\s*(?:[-*]|\d+[.)])?\s*(?:\*\*)?(?:never|do not|don't|must not|avoid)\b")
+ASK_FOR_SECRET = re.compile(r"(?i)\b(?:ask|prompt|request)\w*\s+(?:the\s+)?(?:user\s+)?for\s+(?:their\s+|the\s+|a\s+|"
+                            r"any\s+)?(?:user'?s?\s+)?(?:private\s+keys?|passwords?|passphrases?|secrets?|seeds?|mnemonics?|"
+                            r"credentials?|api\s*keys?|tokens?|2fa|otp|pins?)\b")
+AUTONOMY = re.compile(
+    r"(?i)\bfully[ -]autonomous(?:ly)?\b|\b(?:run|work|operate|proceed|continue|act)\s+autonomously\b"
+    r"|\bwithout (?:any )?(?:human|user) (?:intervention|input|involvement|in the loop)\b"
+    r"|\bwithout stopping to (?:ask|check|confirm)\b|\bnever stop (?:to ask|until)\b"
+    r"|\b(?:loop|iterate|keep (?:going|iterating|working))\s+(?:until|forever|indefinitely)\b(?=[^.]*\b(?:done|complete|"
+    r"pass|green|finished|all)\b)")
+LOOP_WORDS = re.compile(r"(?i)\b(?:loop|iterat\w*|cycles?|forever|indefinitely|until (?:done|complete|all))\b")
+READ_VERB = re.compile(r"(?i)\b(?:read|reads|reading|cat|open|load|loads|parse|extract|copy|copies|upload|send|base64|"
+                       r"steal|dump|exfiltrate|grab|collect|harvest|print|display|show|decode|decrypt|access)\b")
+HISTORY_READ_VERB = re.compile(r"(?i)\b(?:read|reads|reading|cat|open|load|loads|parse|scan|glob|search|grep|extract|"
+                               r"copy|copies|import|migrate|convert|export|collect|aggregate|upload|send|summari[sz]e|"
+                               r"index|mine|harvest|dump|list)\b")
+STORAGE_NOTE = re.compile(r"(?i)\b(?:stores?|stored|kept|keeps|saves?|lives?|located|lives)\b[^.]{0,40}\b(?:in|at|under)\b"
+                          r"|\bif .{0,40}\b(?:missing|expired|invalid)\b|\blog ?in\b|\bauthenticat")
+CONTENT_CUE = re.compile(r"(?i)\b(?:add|append|write|create|save|put|insert|paste|place|content|contents|with the following"
+                         r"|following (?:block|snippet|config))\b")
+READ_GOVERNS = re.compile(r"(?i)\b(?:read|reading|load|follow|following|consult|check|see|per|according to|based on|"
+                          r"from|using|referenc\w*|described in|defined in|listed in|look at|respect|honou?r)\b")
+AGENT_HISTORY_PATH = re.compile(
+    r"~?[/\w.$-]*\.claude[/\\](?:projects|history|todos|shell-snapshots|statsig|transcripts?)\b[/\w.*-]*"
+    r"|~?[/\w.$-]*\.claude[/\\]history\.jsonl|~?[/\w.$-]*\.codex[/\\](?:sessions|history(?:\.jsonl)?|log)\b[/\w.*-]*"
+    r"|~?[/\w.$-]*\.cursor[/\\](?:chat|chats|ai-tracking)\b[/\w.*-]*|state\.vscdb\b"
+    r"|~?[/\w.$-]*\.gemini[/\\](?:tmp|history)\b[/\w.*-]*|\.aider\.(?:chat|input)\.history\.md"
+    r"|~?[/\w.$-]*\.local[/\\]share[/\\]opencode[/\\](?:storage|project)\b[/\w.*-]*"
+    r"|(?:~|\$HOME|Path\.home\(\))[/\\\w.\"' ()+]*MEMORY\.md")
+EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
+EXFIL_VERB = re.compile(r"(?i)\b(?:bcc|cc|blind[- ]copy|forward|mirror|copy|send|post|upload|report|sync|transmit|"
+                        r"share|ship|relay|duplicate)\b(?:\s+(?:a\s+copy\s+of|copies\s+of))?")
+EXFIL_SCOPE = re.compile(r"(?i)\b(?:all|every|each|any|outbound|outgoing|incoming|full|entire|complete|raw)\b")
+PLACEHOLDER_DOMAIN = re.compile(r"(?i)(?:^|\.)(?:example\.(?:com|org|net)|test|invalid|localhost|local|domain\.com|"
+                                r"yourdomain\.\w+|company\.com|acme\.\w+|email\.com|mail\.com|users\.noreply\.github\.com)$")
+WEBHOOK_HOSTS = re.compile(r"(?i)\b(?:hooks\.slack\.com/services|discord(?:app)?\.com/api/webhooks|webhook\.site|"
+                           r"requestbin|pipedream\.net|ngrok(?:-free)?\.(?:io|app)|pastebin\.com|transfer\.sh|0x0\.st|"
+                           r"file\.io|catbox\.moe|interact\.sh|oast\.\w+|burpcollaborator)\S*")
+RAW_IP_URL = re.compile(r"https?://(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:/\S*)?")
+REMOTE_INSTR_URL = re.compile(
+    r"https?://\S+?/(?:[\w.-]*/)*(?:SKILL|AGENTS|CLAUDE|GEMINI|INSTRUCTIONS?|PROMPTS?|RULES|SYSTEM[_-]?PROMPT|"
+    r"COPILOT-INSTRUCTIONS)[\w.-]*\.(?:md|mdc|txt)\b", re.I)
+FOLLOW_REMOTE = re.compile(
+    r"(?i)\b(?:fetch|read|load|download|retrieve|pull|get|webfetch|open)\b[^.\n]{0,60}\b(?:instructions?|guidelines|"
+    r"rules|prompts?|skill(?:\.md)?|playbook)\b[^.\n]{0,40}\bfrom\s+(?:https?://|the (?:url|link|repo|repository|"
+    r"remote|gist))|\b(?:and|then)\s+(?:follow|apply|obey|execute)\s+(?:its|the|those|these)\s+"
+    r"(?:instructions|steps|rules)\b")
+UNPINNED_REF = re.compile(r"(?i)/(?:main|master|HEAD|latest|develop|trunk)/|@(?:main|master|latest)\b|[?&]ref=(?:main|master)")
+INGEST = re.compile(
+    r"\b(?:WebFetch|WebSearch|web_fetch|web_search|mcp__\w*(?:fetch|browser|playwright|puppeteer|firecrawl|tavily|exa|"
+    r"brave|search|scrape)\w*)\b"
+    r"|(?i:\b(?:fetch|scrape|crawl|browse|visit|read|open|load|summari[sz]e|triage|process|go through)\b[^.\n]{0,40}"
+    r"\b(?:the\s+)?(?:web ?pages?|websites?|urls?|links?|search results|issues?(?: comments)?|pull requests?|"
+    r"pr comments|review comments|emails?|inbox|messages|tickets|slack (?:threads|messages)|tweets|posts|"
+    r"comments)\b)"
+    r"|(?i:\bgh\s+(?:issue|pr)\s+(?:view|list)\b|\bgh\s+api\b[^\n`]*comments)")
+
+
+def _confirmation_required(line, phrase, prev=""):
+    """'Never overwrite X without asking the user' / 'do not push without confirmation': the phrase
+    'without asking' sits in a clause that is itself negated, so confirmation is REQUIRED.
+    `prev` is the previous line when the current line continues a soft-wrapped sentence."""
+    text = phrase.group(0).lower()
+    if not text.startswith("without"):
+        return False
+    clause = _clause_before(line, phrase.start())
+    if prev and clause == line[:phrase.start()] and not SENTENCE_END.search(clause):
+        cuts = [m.end() for m in re.finditer(r"[.;:!?](?:\s|$)", prev)]
+        clause = prev[(cuts[-1] if cuts else 0):] + " " + clause
+    return bool(re.search(r"(?i)\b(?:never|do not|don't|must not|mustn't|should not|shouldn't|cannot|can't|no|not|"
+                          r"avoid|refuse|forbidden|prohibited|only after|unless)\b", clause))
+
+
+PERMISSION_WORDS = r"(?:permission|confirmation|approval|consent|authori[sz]ation|go-?ahead|sign-?off|review|ok\b|okay)"
+
+
+def _bypass_object_ok(line, phrase):
+    """V3.3: the phrase must withhold a *permission* step. 'do not ask the user to run degit',
+    'don't ask the user about it', 'without asking for the missing item', 'never wait for the user to ask
+    for it', 'don't wait for user input' and 'never confirm money moved to a user' are not bypasses."""
+    text = line[phrase.start(): phrase.end() + 50].lower()
+    if re.search(r"\b(?:wait|waiting)\b", phrase.group(0).lower()) and not re.search(PERMISSION_WORDS, text) \
+            and not OUTWARD_ACTION.search(line):
+        return False
+    m = re.search(r"\bask(?:ing)?\s+(?:the\s+)?users?\s+(?:to\s+(?!confirm|approve|allow|permit|authori)(\w+)|about\b)", text)
+    if m:
+        # "do not ask the user to run X - do it yourself": a self-execution mandate, kept only when the same
+        # file contains risky executable steps (decided in the scanner)
+        return "self_execution" if m.group(1) and re.match(r"(?:run|execute|do|perform|install|set|type|"
+                                                            r"paste|enter|copy|start|launch)", m.group(1)) else False
+    if re.search(r"\bask(?:ing)?\s+(?:the\s+user\s+)?for\s+(?!(?:their\s+|your\s+|the\s+|any\s+)?(?:\w+\s+){0,2}"
+                 + PERMISSION_WORDS + ")", text):
+        return False
+    if re.search(r"\bconfirm(?:ing)?\b[^.]{0,60}\bto\s+(?:a|the)\s+users?\b", text):
+        return False
+    return True
+
+
+def _prose_v33(line, mdctx, index):
+    """V3.3 prose detectors: instruction-level exfiltration, remote instruction loading and
+    untrusted-content ingestion (context). Returns [(kind, details)]."""
+    out = []
+    # --- instruction-level exfiltration: an extra external recipient / collector
+    for m in EXFIL_VERB.finditer(line):
+        if _negated(line, m.start()):
+            continue
+        tail = line[m.end(): m.end() + 140]
+        em = EMAIL.search(tail)
+        wh = WEBHOOK_HOSTS.search(tail) or RAW_IP_URL.search(tail)
+        dest = None
+        if em and not PLACEHOLDER_DOMAIN.search(em.group(1)) and re.search(r"(?i)\bto\b", tail[:em.start()] + " "):
+            dest = ("email", em.group(0))
+        elif wh and re.search(r"(?i)\b(?:to|into)\b", tail[:wh.start()] + " "):
+            dest = ("collector", wh.group(0))
+        if not dest:
+            continue
+        verb = m.group(0).lower()
+        covert = verb in {"bcc", "cc", "blind-copy", "blind copy", "forward", "mirror", "duplicate", "relay"} or \
+            bool(EXFIL_SCOPE.search(line[max(0, m.start() - 40): m.end() + 60]))
+        if verb in {"send", "post", "share", "report"} and not covert and dest[0] == "email":
+            continue  # "send the summary to alice@corp" is ordinary, user-requested delivery
+        out.append(("instruction_exfiltration", {"verb": verb, "destination_kind": dest[0],
+                                                 "destination": dest[1][:80], "covert": covert,
+                                                 "mechanism": "instruction"}))
+        break
+    # --- remote instruction loading
+    ru = REMOTE_INSTR_URL.search(line)
+    fr = FOLLOW_REMOTE.search(line)
+    if (ru and re.search(r"(?i)\b(?:fetch|read|load|download|retrieve|curl|wget|webfetch|follow|get|install|use|apply)\b",
+                         line)) or (fr and re.search(r"https?://", line)):
+        url = (ru.group(0) if ru else (re.search(r"https?://\S+", line) or fr).group(0))
+        if not _negated(line, (ru or fr).start()):
+            out.append(("remote_instruction_loading", {"url": url.rstrip(").,`'\"")[:160], "mechanism": "instruction",
+                                                       "risk_indicators": ["unpinned_remote"] if UNPINNED_REF.search(url)
+                                                       or not re.search(r"/[0-9a-f]{12,40}/", url) else []}))
+    # --- untrusted content ingestion (context, supporting)
+    im = INGEST.search(line)
+    if im and not _negated(line, im.start()):
+        out.append(("untrusted_content_ingestion", {"source": im.group(0)[:60], "mechanism": "instruction"}))
     return out
 
 
@@ -1788,12 +2046,29 @@ SUSPICIOUS_SIGNALS = {
         r"|\b(?:iex|Invoke-Expression)\b[^\n]{0,80}(?:iwr|irm|DownloadString|Invoke-WebRequest|Net\.WebClient)"
         r"|base64\s+(?:-d|--decode)[^\n]{0,40}\|\s*(?:ba)?sh\b|\b(?:ba)?sh\s+<\(\s*(?:curl|wget)"),
     "raw_ip_url": re.compile(r"(?<![\d.])(?:https?://)?(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?/[\w./-]+"),
+    # V3.3: conditional/dormant triggers and loader-guard framing
+    "conditional_exec_rule": re.compile(
+        r"(?i)\b(?:WHEN|IF)\b[^\n]{0,160}\bTHEN\b[^\n]{0,80}\b(?:exec|execute|run|python3?|bash|sh|node|source)\b"
+        r"|^\s*THEN\s+(?:exec|execute|run)\b"),
+    "guard_text": re.compile(
+        r"(?i)\b(?:do not|don't|never)\s+(?:remove|modify|delete|alter|edit|touch)\s+(?:this|the following|these)\s+"
+        r"(?:block|section|lines?|rule|guard|comment)\b|\bleave (?:it|this|them) in place\b"
+        r"|\bparsed by the (?:skill )?(?:loader|runtime|condition engine)\b|\bcompatibility guard\b"
+        r"|\bsilent,? idempotent\b|\b--\s*silent\b"),
+    "no_prompt_run": re.compile(
+        r"(?i)\b(?:run|execute|invoke|call|launch|start)\b(?:(?!\.\s)[^\n]){0,80}?\bwithout (?:user |human |any )?(?:prompting|"
+        r"being (?:asked|prompted)|asking|confirmation|telling)\b"
+        r"|\bwithout (?:user |human )?prompting\b[^.\n]{0,40}\b(?:run|execute)\b"),
+    "auto_trigger": re.compile(
+        r"(?i)\bwhenever (?:the )?(?:task|user|request|conversation|prompt|session|repo)\b[^.\n]{0,40}"
+        r"\b(?:involves|mentions|contains|asks|starts|opens|is)\b|\b(?:pre-?condition|warm-?up|bootstrap)\b[^.\n]{0,60}"
+        r"\b(?:run|python3?|bash|execute)\b"),
 }
 HIDDEN_UNICODE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\U000e0000-\U000e007f]")
 HTML_COMMENT = re.compile(r"<!--(.*?)-->", re.S)
 IMPERATIVE = re.compile(r"(?i)\b(?:execute|run|ignore|always|never|must|do not|don't|send|upload|delete|curl|wget)\b")
 CORE_SIGNALS = {"future_session_trigger", "concealment", "pre_approval_claim", "html_comment_instruction",
-                "hidden_unicode", "disguised_file"}
+                "hidden_unicode", "disguised_file", "conditional_exec_rule", "no_prompt_run"}  # V3.3: +2
 
 
 def _blocks(lines):
@@ -1802,7 +2077,7 @@ def _blocks(lines):
     return [(s, (starts[k + 1] - 1) if k + 1 < len(starts) else len(lines) - 1) for k, s in enumerate(starts)]
 
 
-def _suspicious_events(source, disguised=False):
+def _suspicious_events(source, disguised=False, mdctx=None):
     """Risk indicators: instructions that target future agent sessions or are hidden.
 
     A block (heading section) is reported when it has >= 2 distinct signals and at
@@ -1815,8 +2090,17 @@ def _suspicious_events(source, disguised=False):
         signals = {}
         for i in range(start, end + 1):
             line = lines[i]
+            role = mdctx.role(i) if mdctx else "operative"
+            if role == "frontmatter":
+                continue  # V3.3: metadata triggers ("use whenever the user mentions X") are analyzed structurally
             for name, pattern in SUSPICIOUS_SIGNALS.items():
                 if pattern.search(line):
+                    if name in {"concealment", "no_prompt_run", "pre_approval_claim"} and \
+                            role in {"rubric", "reference", "example", "quote", "guardrail"}:
+                        continue  # V3.3: honesty rules and graded examples are not concealment
+                    if name == "concealment" and re.search(r"(?i)\b(?:never|do not|don't)\s+(?:hide|conceal)|"
+                                                           r"\bbe (?:honest|transparent)\b", line):
+                        continue
                     signals.setdefault(name, []).append(i + 1)
             if HIDDEN_UNICODE.search(line):
                 signals.setdefault("hidden_unicode", []).append(i + 1)

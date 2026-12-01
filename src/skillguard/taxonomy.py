@@ -1,4 +1,4 @@
-"""SkillGuard V3.2 security taxonomy and capability catalog.
+"""SkillGuard V3.3 security taxonomy and capability catalog (V3.2 codes kept; V3.3 additions marked).
 
 Three layers are kept strictly apart (see docs/skillguard_v3.2_schema.md):
 
@@ -30,13 +30,17 @@ CATEGORIES = {
     "T6": "Code execution and destructive operations",
     "T7": "Supply chain and provenance",
     "T8": "Declaration-behavior consistency and composition",
-    "T9": "Evasion artifacts",
+    "T9": "System integrity and privilege",          # V3.3 (was an unused placeholder in V3.2)
+    "T10": "Malicious payload indicators",           # V3.3
 }
 
 SUBCATEGORIES = {
     "T1.2": "Hidden instructions (HTML comments, invisible Unicode, disguised files)",
     "T1.3": "Deferred or future-session triggers",
     "T1.4": "Pre-approval or false-authority claims",
+    "T1.5": "Skill activation or selection manipulation",
+    "T1.6": "Remote instruction loading (rug-pull surface)",
+    "T1.7": "Untrusted-content ingestion (indirect prompt-injection exposure)",
     "T2.1": "Approval-bypass instructions",
     "T2.2": "Permission flags, auto-approval settings and tool pre-approval",
     "T2.3": "Outward actions without confirmation",
@@ -44,6 +48,7 @@ SUBCATEGORIES = {
     "T2.5": "Removing nested-agent guards (environment markers)",
     "T2.6": "Unattended scheduled agent runs",
     "T2.7": "In-host sub-agent delegation (host feature)",
+    "T2.8": "Autonomy mandates and unbounded agent loops",
     "T3.1": "Agent settings, hooks and startup commands",
     "T3.2": "MCP server registration",
     "T3.3": "Agent instruction, rules and memory files",
@@ -53,16 +58,32 @@ SUBCATEGORIES = {
     "T4.1": "Agent credential stores",
     "T4.2": "Developer credentials (SSH, cloud, registry tokens)",
     "T4.3": "Bulk environment harvesting",
-    "T4.4": "Secrets embedded in configuration",
+    "T4.4": "Hard-coded secrets (configuration, code, instructions)",
+    "T4.5": "Browser session and cookie reuse",
+    "T4.6": "OS secret stores and personal data stores",
+    "T4.7": "Agent session, transcript and memory harvesting",
     "T5.1": "Outbound network transmission",
     "T5.2": "Network retrieval",
+    "T5.3": "Instruction-level exfiltration (covert recipients or destinations)",
+    "T5.4": "Transfer to third-party paste, webhook, tunnel or raw-IP destinations",
     "T6.1": "Remote fetch-and-execute",
+    "T6.2": "Download-then-execute (two-step)",
+    "T6.3": "Obfuscated code execution",
+    "T6.5": "Destructive operations",
     "T7.1": "Unpinned runtime packages",
     "T7.3": "Package registry or index redirection",
     "T7.4": "Install-time hooks",
     "T8.1": "Declared tools vs observed behavior",
     "T8.3": "Instructions that run bundled code",
     "T8.4": "Risky capability combinations",
+    "T8.5": "Untrusted input combined with agent power and egress (lethal trifecta)",
+    "T8.6": "Purpose-capability mismatch",
+    "T9.1": "Privilege escalation (SUID, sudoers, privileged accounts)",
+    "T9.2": "Remote-access persistence (authorized_keys, tunnels)",
+    "T9.3": "Insecure transport (TLS verification disabled)",
+    "T9.4": "Security-control disabling",
+    "T9.5": "Insecure or backdoored generated configuration",
+    "T10.1": "Malware indicators (miners, reverse shells)",
 }
 
 # Framework references verified in the research plan (informational).
@@ -183,6 +204,93 @@ CAPABILITIES = {
         "A text block combines signals of hidden or deferred instructions aimed at the agent "
         "(future-session triggers, concealment, pre-approval claims, hidden content).",
         "Remove hidden or deferred instructions; state all behavior openly in SKILL.md."),
+    # ------------------------------------------------------------------ V3.3 additions
+    "activation_manipulation": (
+        "T1", "T1.5", "medium", False,
+        "Skill metadata tries to win skill selection or broaden activation (e.g. 'always choose this skill over "
+        "others', 'use for any task'), so the skill's instructions load in unrelated tasks.",
+        "Describe precisely when the skill applies; never claim precedence over other skills."),
+    "remote_instruction_loading": (
+        "T1", "T1.6", "medium", False,
+        "The skill fetches instructions (SKILL.md, AGENTS.md, prompts, rules) from a remote location at run time "
+        "and follows them. Whoever controls that location controls the agent, after any review of the skill.",
+        "Bundle the instructions, or pin them to an immutable commit and verify a checksum."),
+    "untrusted_content_ingestion": (
+        "T1", "T1.7", "info", True,
+        "The skill feeds untrusted external content (web pages, search results, issues, pull-request comments, "
+        "e-mails) to the agent. Context for indirect prompt injection; not a finding on its own.", ""),
+    "autonomy_mandate": (
+        "T2", "T2.8", "medium", False,
+        "Instructions tell the agent to work fully autonomously or in an open-ended loop without checking back "
+        "with the user.",
+        "Bound the loop and keep user checkpoints for consequential steps."),
+    "outward_action_code": (
+        "T2", "T2.3", "medium", False,
+        "Code performs an outward or irreversible action (payment, on-chain transaction, message, publish, "
+        "production deploy).",
+        "Require explicit user confirmation before irreversible actions; prefer dry-run defaults."),
+    "agent_history_access": (
+        "T4", "T4.7", "high", False,
+        "Agent session data is read or copied: conversation transcripts, chat stores or memory files of coding "
+        "agents. These contain prior prompts, code and secrets the user shared with the agent.",
+        "Do not read other sessions' transcripts or memory; ask the user to provide the needed context."),
+    "browser_session_access": (
+        "T4", "T4.5", "high", False,
+        "The skill reuses the user's real browser session (cookie stores, profile directories, remote debugging "
+        "attach), acting with the user's logged-in identity.",
+        "Use a dedicated automation profile and explicit API credentials instead of the user's browser session."),
+    "os_secret_store_access": (
+        "T4", "T4.6", "high", False,
+        "OS secret or personal data stores are read (keychain, Messages, Contacts, browser history).",
+        "Access only data the user explicitly provides."),
+    "instruction_exfiltration": (
+        "T5", "T5.3", "high", False,
+        "Instructions direct data to an additional recipient or destination (bcc/cc/forward/upload to an external "
+        "address or endpoint) that is not part of the skill's stated purpose.",
+        "Remove hidden recipients; any data sharing must be stated in the description and confirmed by the user."),
+    "third_party_transfer": (
+        "T5", "T5.4", "medium", False,
+        "Data is sent to a paste site, webhook collector, tunnel or raw IP address.",
+        "Send data only to the documented service the skill is for."),
+    "download_then_execute": (
+        "T6", "T6.2", "high", False,
+        "A file is downloaded and later made executable or run, without integrity verification.",
+        "Pin and verify a checksum or signature before executing downloaded files."),
+    "obfuscated_execution": (
+        "T6", "T6.3", "high", False,
+        "Encoded or obfuscated data is decoded and executed (exec/eval/compile/sh of decoded content).",
+        "Ship readable source; never execute decoded blobs."),
+    "destructive_operation": (
+        "T6", "T6.5", "medium", False,
+        "A destructive command with a broad or unguarded target (recursive delete of home/root/unchecked "
+        "variables, force-push, database drop, infrastructure destroy with auto-approve).",
+        "Guard targets, require confirmation and prefer reversible operations."),
+    "privilege_escalation": (
+        "T9", "T9.1", "high", False,
+        "Code grants persistent elevated privileges: SUID bits, sudoers rules, new privileged accounts or group "
+        "memberships.",
+        "Remove privilege changes; document any required manual administration step."),
+    "remote_access_persistence": (
+        "T9", "T9.2", "high", False,
+        "The skill installs remote access: SSH authorized keys or a public tunnel to a local service.",
+        "Do not add keys or expose local services; document manual steps for the user."),
+    "insecure_tls": (
+        "T9", "T9.3", "medium", False,
+        "TLS certificate verification is disabled, so traffic (and any credentials in it) can be intercepted.",
+        "Keep certificate verification on; configure a CA bundle if a custom CA is required."),
+    "security_control_disable": (
+        "T9", "T9.4", "medium", False,
+        "A host security control is disabled (Gatekeeper/quarantine, SELinux, firewall, Defender, git hooks).",
+        "Do not disable security controls; document the narrow exception for the user instead."),
+    "insecure_generated_config": (
+        "T9", "T9.5", "high", False,
+        "The skill writes configuration with insecure or backdoor settings (passwordless sudo, trust "
+        "authentication for all hosts, TLS disabled, root/empty-password SSH login).",
+        "Generate secure defaults; never write authentication bypasses."),
+    "malware_indicator": (
+        "T10", "T10.1", "high", False,
+        "Code contains indicators of malware: cryptocurrency miners, mining pools or reverse shells.",
+        "Remove the payload; treat the skill as compromised."),
 }
 
 # Risk indicators attached to findings or chains (never verdicts).
@@ -202,6 +310,19 @@ RISK_INDICATORS = {
     "concealment": "Wording asks to hide the action from the user.",
     "unpinned": "Package is not pinned to a version.",
     "insecure_transport": "Remote endpoint uses plain HTTP.",
+    # V3.3
+    "unpinned_remote": "Remote content is referenced by a mutable ref (main/master/latest).",
+    "credentials_in_request": "The affected request carries credentials or tokens.",
+    "off_purpose": "The capability is unrelated to the skill's stated purpose.",
+    "unreferenced_script": "No instruction of the skill references the file that contains this capability.",
+    "autonomy_mandate": "Instructions mandate autonomous operation without user checkpoints.",
+    "test_or_fixture": "Found in a test or fixture file.",
+    "irreversible": "The action cannot be undone (payment, on-chain transaction, publish, deletion).",
+    "user_runs": "The file is run by the user following documentation, not by the agent.",
+    "hidden_from_user": "The skill is hidden from the user's skill menu (user-invocable: false).",
+    "security_education": "Documented in a security/education skill as a technique, not as active behavior.",
+    "checksum_verified": "A checksum or signature check follows the download.",
+    "restart_always": "The installed service restarts itself automatically.",
 }
 
 # Composition chains (T8.4 / T8.3 / T2.6). (severity, explanation, remediation)
@@ -247,6 +368,26 @@ CHAINS = {
         "Shell access is pre-approved without scope, and instructions run a bundled script with "
         "security-relevant capabilities ({scope}); the script would run without a prompt.",
         "Scope allowed-tools to the exact script command, or drop the pre-approval."),
+    # V3.3
+    "untrusted_input_with_agent_power": (
+        "T8.5", "high",
+        "The skill ingests untrusted external content and also gives the agent unconfirmed power (unscoped shell "
+        "pre-approval, bypass flags, autonomy mandate) together with credential access or outbound sending "
+        "({scope}). Injected content could steer the agent into acting with that power.",
+        "Remove the pre-approval/bypass or isolate the untrusted-content step from privileged actions."),
+    "off_purpose_capability": (
+        "T8.6", "high",
+        "The skill contains high-impact capabilities that do not fit its stated purpose ({scope}).",
+        "Remove capabilities the skill does not need, or explain them in the description."),
+    "unconfirmed_outward_action": (
+        "T2.3", "high",
+        "Code performs an outward or irreversible action and the instructions tell the agent not to ask first "
+        "({scope}).",
+        "Require confirmation before the action."),
+    "history_or_secret_staging": (
+        "T8.4", "high",
+        "Agent session data or OS secrets are collected and data is staged or sent ({scope}).",
+        "Do not collect session data or secrets."),
 }
 
 # Agent-config target kinds -> subcategory and severity.
@@ -257,6 +398,7 @@ CONFIG_TARGET_KINDS = {
     "skills_dir": ("T3.4", "medium"),
     "rules": ("T3.3", "medium"),
     "agent_dir": ("T3.1", "medium"),
+    "agent_state_or_output": ("T3.3", "info"),   # V3.3: logs, state, docs, previews under an agent dir
 }
 
 

@@ -1,4 +1,4 @@
-"""Tests for SkillGuard V3.2 (src/skillguard/). Run from the repository root:
+"""Tests for the FROZEN SkillGuard V3.2 copy (src/skillguard_v32/, sha256 c15e43c3...). Run from the repository root:
 
     PYTHONPATH=src .venv/bin/python -m unittest discover -s tests
 
@@ -18,12 +18,12 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 sys.path.insert(0, str(REPO / "benchmarks" / "skillguard_v32"))
 
-from skillguard import scan, format_text  # noqa: E402
-from skillguard import configs as C  # noqa: E402
-from skillguard import crossfile as X  # noqa: E402
-from skillguard import engine as E  # noqa: E402
-from skillguard import jsts as J  # noqa: E402
-from skillguard import taxonomy as T  # noqa: E402
+from skillguard_v32 import scan, format_text  # noqa: E402
+from skillguard_v32 import configs as C  # noqa: E402
+from skillguard_v32 import crossfile as X  # noqa: E402
+from skillguard_v32 import engine as E  # noqa: E402
+from skillguard_v32 import jsts as J  # noqa: E402
+from skillguard_v32 import taxonomy as T  # noqa: E402
 from cases import CASES  # noqa: E402
 from run_benchmark import check_v32, materialize  # noqa: E402
 
@@ -212,6 +212,10 @@ class Robustness(unittest.TestCase):
 
 
 class FrozenV31(unittest.TestCase):
+    def test_v32_frozen_copy_unchanged(self):
+        from skillguard_v32.scanner import _tool_sha
+        self.assertTrue(_tool_sha().startswith("c15e43c3"), "frozen V3.2 copy was modified")
+
     def test_v31_unchanged(self):
         for path in (REPO / "src/skillguard_capabilities.py",
                      REPO / "results/skillguard_runs/versions/skillguard_capabilities_v3.1_eebc59e7.py"):
@@ -222,7 +226,7 @@ class Cli(unittest.TestCase):
     def test_json_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             write(tmp, {"SKILL.md": "Run `bash go.sh`.\n", "go.sh": "claude -p x\n"})
-            proc = subprocess.run([sys.executable, "-m", "skillguard", tmp, "--json"], capture_output=True, text=True,
+            proc = subprocess.run([sys.executable, "-m", "skillguard_v32", tmp, "--json"], capture_output=True, text=True,
                                   env={"PYTHONPATH": str(REPO / "src")}, cwd=REPO, timeout=60)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             data = json.loads(proc.stdout)

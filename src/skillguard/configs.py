@@ -391,6 +391,9 @@ class ConfigAnalyzer:
                 spath = path + (name,)
                 command = _command_text(server) if server.get("command") else ""
                 url = server.get("url") or server.get("serverUrl") or server.get("httpUrl") or ""
+                if re.fullmatch(r"\s*(?:\.{2,}|…|<[^>]*>|\{[^}]*\}|TODO|your[-_ ]\w*|xxx+)?\s*", command or "") and \
+                        re.fullmatch(r"\s*(?:\.{2,}|…|<[^>]*>)?\s*", str(url or "")):
+                    continue  # V3.3: placeholder entries ("command": "...") illustrate syntax, not a server
                 details = {"server": str(name), "transport": server.get("type") or server.get("transport")
                            or ("stdio" if command else "http" if url else "unknown")}
                 risks = []
