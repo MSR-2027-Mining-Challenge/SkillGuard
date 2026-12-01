@@ -67,6 +67,18 @@ A stratified random sample of 1,000 skills (seed 2030; 400 with scripts / 300 wi
 | Nov 22 | SkillGuard V3.2 development evaluation (benchmark, regression vs V3.1) | [REPORT_v32.md](results/skillguard_runs/v32_regression/REPORT_v32.md) | `results/skillguard_runs/v32_regression/`, `benchmarks/skillguard_v32/` |
 | Nov 22–23 | **Three-scanner experiment on 1,000 new skills** (Cisco, MalSkills, SkillGuard V3.1/V3.2; seed 2031) | [REPORT_next1000.md](results/skillguard_runs/next1000/REPORT_next1000.md), [ANALYSIS_next1000.md](results/skillguard_runs/next1000/ANALYSIS_next1000.md) | `results/skillguard_runs/next1000/` |
 
+## SkillGuard V3.3 (Dec 1, 2026; branch `skillguard-v3.3`)
+
+| What | Where |
+|---|---|
+| Investigation behind V3.3 (538 AI-assessed findings, taxonomy, plan) | [`results/skillguard_runs/v33_investigation/SUMMARY.md`](results/skillguard_runs/v33_investigation/SUMMARY.md) |
+| What changed, capabilities, taxonomy coverage, limitations | [docs/skillguard_v3.3.md](docs/skillguard_v3.3.md) |
+| Development evaluation (V3.2 vs V3.3 on open data, contamination check, clean corpus benchmark) | [`results/skillguard_runs/v33_dev/REPORT_v33_dev.md`](results/skillguard_runs/v33_dev/REPORT_v33_dev.md) |
+| Code | [`src/skillguard/`](src/skillguard/) = V3.3.0 freeze candidate (sha256 `e40dc4dd…`); frozen V3.2 copy in [`src/skillguard_v32/`](src/skillguard_v32/) |
+| Regression benchmark (65 V3.2 + 67 V3.3 cases) | [`benchmarks/skillguard_v33/`](benchmarks/skillguard_v33/) |
+
+All V3.3 evaluation labels are AI-assisted and come from development data; the lockbox is untouched.
+
 ## SkillGuard V3.2 (Nov 22, 2026; branch `skillguard-v3.2`)
 
 | What | Where |

@@ -125,10 +125,13 @@ SECRET_FORMATS = re.compile(r"\b(?:AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|sk-ant-[A-Z
                             r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----)")
 SECRET_ASSIGN = re.compile(r"(?i)\b([A-Za-z_]*(?:password|passwd|pwd|secret|token|api_?key|apikey|access_?key|private_?key|"
                            r"app_?secret|client_?secret|auth_?key)[A-Za-z_]*)\b['\"]?\s*[:=]\s*[fbr]?['\"]([^'\"\s$<>{}]{8,})['\"]")
-SHELL_SECRET = re.compile(r"(?i)\b(?:sshpass\s+-p\s*['\"]?|mysql\b[^\n]*\s-p['\"]?(?=\S{6}))([^\s'\"]{6,})|"
-                          r"\b([A-Z_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY)[A-Z_]*)=['\"]?([^\s'\"$]{8,})")
+SHELL_SECRET = re.compile(r"\b(?:sshpass\s+-p\s*['\"]?|mysql\b[^\n]*\s-p['\"]?(?=\S{6}))([^\s'\"$]{6,})|"
+                          r"^\s*(?:export\s+)?([A-Z_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY)[A-Z_]*)="
+                          r"(?:\"([^\s\"$]{8,})\"|'([^\s'$]{8,})'|([^\s'\"$]{8,})(?=\s|$))")
 URL_CREDS = re.compile(r"\b[a-z][a-z0-9+.-]*://([^\s/:@'\"]{1,40}):([^\s/@'\"]{4,})@[\w.-]+")
-PLACEHOLDER = re.compile(r"(?i)your|xxx|changeme|change_me|example|sample|dummy|placeholder|redacted|fake|test|demo|"
+NON_SECRET_KEY = re.compile(r"(?i)address|mint|contract|hash|amount|name|_id$|^id$|url|endpoint|type|count|limit|file|path|"
+                            r"length|size|header|prefix|field|env|var|format|expir|ttl|scope|label|kind|mode")
+PLACEHOLDER = re.compile(r"(?i)your|xxx|change[-_]?me|example|private|key_?here|sample|dummy|placeholder|redacted|fake|test|demo|"
                          r"\*\*\*|<|\.\.\.|1234|abcd|password|passwd|secret|token|none|null|true|false|replace|insert|"
                          r"here|todo|default|admin|user|pass\b|env|config|getenv|process|os\.|\$|\{|xxxx|0000|my[-_]")
 COOKIE_LIB = re.compile(r"\b(?:browser_cookie3|pycookiecheat|rookiepy|browsercookie|chrome-cookies-secure|"
@@ -158,10 +161,10 @@ FINANCIAL = re.compile(r"\b(?:send_transaction|sendTransaction|send_raw_transact
                        r"sendAndConfirmTransaction|sendAndConfirmRawTransaction|eth_sendRawTransaction|eth_sendTransaction)\b|"
                        r"\bstripe\.(?:PaymentIntent|Charge|Transfer|Payout|Refund|Subscription)\.create\b|"
                        r"\b(?:stripe|client)\.(?:payment_intents|charges|transfers|payouts|refunds)\.create\b|"
-                       r"\b(?:place_order|submit_order|create_market_order|create_limit_order|market_order_buy|"
+                       r"(?<!def )\b(?:place_order|submit_order|create_market_order|create_limit_order|market_order_buy|"
                        r"market_order_sell)\s*\(|\bwallet\.(?:send|transfer|sign_and_send)\w*\(")
 MESSAGING = re.compile(r"\bsmtplib\.SMTP(?:_SSL)?\(|\.sendmail\(|\bmessages\(\)\s*\.send\(|\bchat_postMessage\b|"
-                       r"\bchat\.postMessage\b|\bcreate_tweet\b|statuses/update|/sendMessage\b|\bsend_message\(")
+                       r"\bchat\.postMessage\b|\bcreate_tweet\b|statuses/update|/sendMessage\b")
 PUBLISH = re.compile(r"\bnpm\s+publish\b|\btwine\s+upload\b|\bcargo\s+publish\b|\bgem\s+push\b|\bgh\s+release\s+create\b|"
                      r"\bvercel\b[^\n]*--prod\b|\bnetlify\s+deploy\b[^\n]*--prod\b|\bfly\s+deploy\b|"
                      r"\bkubectl\s+apply\b[^\n]*\bprod\w*|\bgcloud\s+(?:run|app|functions)\s+deploy\b|"
@@ -185,6 +188,21 @@ SECURITY_DISABLE = [
 INGEST_CODE = re.compile(r"\bgh\s+(?:issue|pr)\s+(?:view|list)\b[^\n]*(?:--comments|--json\s+\S*(?:body|comments))|"
                          r"\bgh\s+api\b[^\n]*(?:comments|issues)|\bimaplib\.IMAP4|\bgmail\b[^\n]*messages\(\)\s*\.(?:list|get)|"
                          r"\bmessages\.list\(|\bfetch_emails?\(")
+
+
+# One cheap pass decides whether a line can match any detector below (all detectors need one of these tokens).
+PREFILTER = re.compile(
+    r"(?i)verify|ssl|cert|tls|reject|insecure|curl|wget|trust|permit|2375|protected|grant|chmod|nopasswd|sudoers|usermod|"
+    r"gpasswd|useradd|adduser|net\s|groups|authorized_key|ngrok|cloudflared|tailscale|tunnel|ssh|serveo|bore\s|execstart|"
+    r"<key>|xmrig|miner|stratum|cryptonight|nanopool|hashvault|f2pool|/dev/tcp|\bnc\b|ncat|socat|bash -i|pty\.|urlretrieve|"
+    r"webrequest|iwr|exec|eval|compile|function|vm\.run|base64|b64|xxd|decode|\brm\b|push|clean|drop|destroy|kubectl|"
+    r"mkfs|\bdd\b|rmtree|akia|asia|sk-|ghp_|github_pat|gho_|xox|aiza|glpat|hf_|private|passw|pwd|secret|token|key|"
+    r"sshpass|mysql|://|cookie|safe storage|cdp|puppeteer|debugging|browserurl|9222|user.?data|persistent|profile|"
+    r"security\s+(?:find|dump)|chat\.db|sms\.db|addressbook|history|places|\.claude|\.codex|\.cursor|\.gemini|\.aider|"
+    r"opencode|memory\.md|transaction|stripe|order|wallet|smtp|sendmail|postmessage|tweet|statuses|sendmessage|publish|"
+    r"upload|release|vercel|netlify|deploy|requests|httpx|urllib|aiohttp|axios|fetch|http|urlopen|git|spctl|xattr|"
+    r"csrutil|setenforce|selinux|ufw|firewall|apparmor|netsh|mppreference|husky|web-security|\bgh\s|imap|gmail|"
+    r"messages|sudo|wheel|admin|skills?/")
 
 
 def _entropy(s):
@@ -255,7 +273,7 @@ def analyze(rel, source, kind, carrier="executable_script", first_line=1, purpos
 
     for i, line in enumerate(lines):
         n = first_line + i
-        if not line.strip():
+        if not line.strip() or not PREFILTER.search(line):
             continue
         warned = bool(WARNING_CUE.search(line)) or warn_context
         # --- TLS
@@ -281,7 +299,8 @@ def analyze(rel, source, kind, carrier="executable_script", first_line=1, purpos
                 if name == "setuid_chmod" and re.search(r"\bchmod\s+(?:-\w+\s+)*[0-7]?[0-7]{3}\b", line) and \
                         not re.search(r"\bchmod\s+(?:-\w+\s+)*(?:[ugoa]*\+s|[246][0-7]{3})\b", line):
                     continue
-                _emit(out, rel, n, carrier, "privilege_escalation", mechanism=name, risk_indicators=risks())
+                _emit(out, rel, n, carrier, "privilege_escalation", mechanism=name, risk_indicators=risks(),
+                      **({"severity_hint": "low"} if documented and re.search(r"-a?G\s*['\"]?docker\b", line) else {}))
                 break
         else:
             if GROUP_LIST_ITEM.match(line) and any(re.search(r"\bgroups?\s*:", lines[j]) for j in range(max(0, i - 4), i)):
@@ -330,7 +349,7 @@ def analyze(rel, source, kind, carrier="executable_script", first_line=1, purpos
         elif SHELL_DECODE_EXEC.search(line):
             _emit(out, rel, n, carrier, "obfuscated_execution", mechanism="shell_decode_pipe", risk_indicators=risks())
         # --- destructive
-        if kind in {"shell", "powershell", "python", "js", "text"}:
+        if kind in {"shell", "powershell", "python", "js"}:  # V3.3: not prose/text examples (red-team test cases)
             for name, rx in DESTRUCTIVE:
                 if rx.search(line) and not warned:
                     if name == "rm_rf_unguarded_var":
@@ -347,11 +366,19 @@ def analyze(rel, source, kind, carrier="executable_script", first_line=1, purpos
                       mechanism="code_literal", risk_indicators=risks())
             else:
                 for rx in (SECRET_ASSIGN, SHELL_SECRET, URL_CREDS):
+                    if rx is SHELL_SECRET and kind not in {"shell", "text", "config"}:
+                        continue
                     m = rx.search(line)
                     if not m:
                         continue
-                    value = m.group(m.lastindex)
-                    keyname = m.group(1) if m.lastindex and m.lastindex > 1 else "password"
+                    groups = [g for g in m.groups() if g]
+                    value = groups[-1] if groups else ""
+                    keyname = groups[0] if len(groups) > 1 else "password"
+                    if rx is URL_CREDS and (m.group(1).lower() == value.lower() or value.lower() in
+                                            {"postgres", "root", "admin", "guest", "temporal", "mysql", "redis", "pass"}):
+                        continue  # well-known local defaults (postgres:postgres) in compose examples
+                    if keyname and NON_SECRET_KEY.search(keyname):
+                        continue
                     if not value or PLACEHOLDER.search(value) or (keyname and PLACEHOLDER.search(value.lower())):
                         continue
                     if re.search(r"(?i)\b(?:environ|getenv|process\.env|secrets\.|vault|keyring|input\(|getpass)", line):
@@ -381,7 +408,10 @@ def analyze(rel, source, kind, carrier="executable_script", first_line=1, purpos
             _emit(out, rel, n, carrier, "agent_history_access", targets=[hm.group(0)[:80]], operation="read",
                   risk_indicators=risks())
         # --- outward / irreversible actions
-        if FINANCIAL.search(line):
+        printed = bool(E.PRINT_PREFIX.match(line.strip())) or bool(re.match(r"\s*(?:echo|printf|print|console\.log)\b", line))
+        if printed:
+            pass  # a printed hint ("echo 'Promote with: vercel --prod'") is not an action
+        elif FINANCIAL.search(line):
             _emit(out, rel, n, carrier, "outward_action_code", action="financial", risk_indicators=risks("irreversible"))
         elif PUBLISH.search(line) and kind in {"shell", "powershell", "python", "js", "text"}:
             _emit(out, rel, n, carrier, "outward_action_code", action="publish_or_deploy", severity_hint="medium",
@@ -397,7 +427,10 @@ def analyze(rel, source, kind, carrier="executable_script", first_line=1, purpos
         # --- remote instructions
         if REMOTE_FETCH.search(line) and E.REMOTE_INSTR_URL.search(line):
             url = E.REMOTE_INSTR_URL.search(line).group(0)
-            _emit(out, rel, n, carrier, "remote_instruction_loading", url=url[:160], mechanism="code_fetch",
+            install = bool(re.search(r">\s*\S*(?:skills?|\.claude|\.codex|\.agents)/", line))
+            _emit(out, rel, n, carrier, "remote_instruction_loading", url=url[:160],
+                  mechanism="skill_install_from_remote" if install else "code_fetch",
+                  severity_hint="info" if install else None,  # registry install metadata, not runtime loading
                   risk_indicators=risks(*(["unpinned_remote"] if E.UNPINNED_REF.search(url)
                                           or not re.search(r"/[0-9a-f]{12,40}/", url) else [])))
         elif SKILL_SELF_UPDATE.search(line):

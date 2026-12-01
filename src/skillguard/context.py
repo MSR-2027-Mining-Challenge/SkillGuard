@@ -45,6 +45,7 @@ SECTION_ROLES = [
         r"|troubleshoot\w*|faq|changelog|release notes|glossary|appendix|see also|related|background|how it works"
         r"|architecture|limitations|known issues|comparison)\b")),
 ]
+CODE_LANGS = {"python", "py", "python3", "bash", "sh", "shell", "zsh", "javascript", "js", "typescript", "ts", "node"}
 EXAMPLE_HEADING = re.compile(r"(?i)\b(?:examples?|sample (?:prompts?|output|requests?)|use cases?|demo|scenarios?)\b")
 STEP_HEADING = re.compile(r"(?i)\b(?:steps?|workflow|procedure|process|instructions|how to (?:use|run)|usage|run(?:ning)?"
                           r"|execution|phase|stage|mode)\b")
@@ -102,6 +103,11 @@ class MarkdownContext:
         """A fenced block in SKILL.md that is a step the agent performs, not an illustration."""
         if not self.is_skill_md:
             return False
+        prose = sum(1 for i, r in enumerate(self.roles) if r == "operative" and self.lines[i].strip())
+        opens = [i for i in range(len(self.lines)) if self.roles[i] == "fence" and (i == 0 or self.roles[i - 1] != "fence")]
+        body = sum(1 for i in range(open_index + 1, len(self.lines)) if self.roles[i] == "fence") - 1
+        if prose <= 3 and len(opens) == 1 and body >= 5 and self.fence_lang.get(open_index, "") in CODE_LANGS:
+            return True  # V3.3: a SKILL.md that is essentially one code block: the code IS the operation
         role = self._section_role(self.headings[open_index] if open_index < len(self.headings) else ())
         if role in {"rubric", "reference", "install_doc"}:
             return False

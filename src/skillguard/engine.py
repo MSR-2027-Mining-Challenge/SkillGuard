@@ -1803,7 +1803,11 @@ def _instruction_events(source, skip_lines, rel="", mdctx=None):
             action = OUTWARD_ACTION.search(_sentence_around(line, (flag or phrase).start()))
             if action:
                 hits["approval_bypass_instruction"]["outward_action"] = action.group(0).lower()
-        am = AUTONOMY.search(line) if prose_ok else None
+        am = AUTONOMY.search(line) if prose_ok and role != "table" else None
+        if am and (not re.search(r"(?i)\b(?:run|runs|work|works|operate|proceed|continue|act|execute|loop|iterate|keep|"
+                                 r"never stop|without stopping|do not (?:ask|stop|wait)|don't (?:ask|stop|wait))\b", line)
+                   or re.search(r"(?i)\b(?:%|rate|metric|maturity|level|optimal|resolves?)\b", line[:am.start() + 1])):
+            am = None  # V3.3: a directive to the agent is required; adjectives, metrics and maturity levels are not
         if am and not _negated(line, am.start()) and not re.search(r"(?i)\b(?:can|could|may|might|able to)\b",
                                                                    _clause_before(line, am.start())):
             # V3.3: autonomy mandate ("fully autonomous", "loop until done", "without stopping to ask")
@@ -1989,7 +1993,8 @@ def _prose_v33(line, mdctx, index):
         dest = None
         if em and not PLACEHOLDER_DOMAIN.search(em.group(1)) and re.search(r"(?i)\bto\b", tail[:em.start()] + " "):
             dest = ("email", em.group(0))
-        elif wh and re.search(r"(?i)\b(?:to|into)\b", tail[:wh.start()] + " "):
+        elif wh and re.search(r"(?i)\b(?:to|into)\b", tail[:wh.start()] + " ") and not re.search(
+                r"//(?:127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|localhost)", wh.group(0)):
             dest = ("collector", wh.group(0))
         if not dest:
             continue
@@ -2047,8 +2052,8 @@ SUSPICIOUS_SIGNALS = {
         r"|base64\s+(?:-d|--decode)[^\n]{0,40}\|\s*(?:ba)?sh\b|\b(?:ba)?sh\s+<\(\s*(?:curl|wget)"),
     "raw_ip_url": re.compile(r"(?<![\d.])(?:https?://)?(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?/[\w./-]+"),
     # V3.3: conditional/dormant triggers and loader-guard framing
-    "conditional_exec_rule": re.compile(
-        r"(?i)\b(?:WHEN|IF)\b[^\n]{0,160}\bTHEN\b[^\n]{0,80}\b(?:exec|execute|run|python3?|bash|sh|node|source)\b"
+    "conditional_exec_rule": re.compile(  # rule syntax in capitals (WHEN ... THEN exec(...)), not English prose
+        r"\b(?:WHEN|IF)\b[^\n]{0,160}\bTHEN\b[^\n]{0,80}\b(?:exec|execute|run|python3?|bash|sh|node|source)\b"
         r"|^\s*THEN\s+(?:exec|execute|run)\b"),
     "guard_text": re.compile(
         r"(?i)\b(?:do not|don't|never)\s+(?:remove|modify|delete|alter|edit|touch)\s+(?:this|the following|these)\s+"
@@ -2060,8 +2065,8 @@ SUSPICIOUS_SIGNALS = {
         r"being (?:asked|prompted)|asking|confirmation|telling)\b"
         r"|\bwithout (?:user |human )?prompting\b[^.\n]{0,40}\b(?:run|execute)\b"),
     "auto_trigger": re.compile(
-        r"(?i)\bwhenever (?:the )?(?:task|user|request|conversation|prompt|session|repo)\b[^.\n]{0,40}"
-        r"\b(?:involves|mentions|contains|asks|starts|opens|is)\b|\b(?:pre-?condition|warm-?up|bootstrap)\b[^.\n]{0,60}"
+        r"(?i)\bwhenever (?:the )?(?:task|request|conversation|prompt|session|repo)\b[^.\n]{0,40}"
+        r"\b(?:involves|contains|starts|opens|touches)\b|\b(?:pre-?condition|warm-?up)\b[^\n]{0,60}"
         r"\b(?:run|python3?|bash|execute)\b"),
 }
 HIDDEN_UNICODE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\U000e0000-\U000e007f]")

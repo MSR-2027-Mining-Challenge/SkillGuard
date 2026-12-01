@@ -178,6 +178,8 @@ def find_links(md_rel, text, files, mdctx=None):
             except ValueError:
                 argv = text_.split()
             for j, tok in enumerate(argv):
+                tok = tok.rstrip(")]};,'\"")  # V3.3: exec(python scripts/x.py)
+                tok = tok.split("(")[-1]
                 if not re.search(r"\.(?:py|sh|bash|zsh|js|mjs|cjs|ts|mts|cts|ps1|rb|pl|php|lua)$", tok):
                     continue
                 prev = [E._binary(a) for a in argv[:j]]
@@ -464,16 +466,27 @@ PURPOSE_VOCAB = {
 
 def _v33_chains(findings, links, by_cap, add, purpose, rels):
     usable = [f for f in findings if "installation_doc" not in f.get("context_tags", [])]
+    skill_md = next((r for r in rels if r.lower() == "skill.md"), None)
+    reachable = {skill_md}
+    for _ in range(2):
+        reachable |= {l["target"] for l in links if l["from_file"] in reachable and l.get("addressee") != "user"}
     # 1. Untrusted input + agent power + sensitive capability (lethal trifecta), skill-wide by nature.
-    ingest = [f for f in usable if f["capability"] == "untrusted_content_ingestion"]
+    ingest = [f for f in usable if f["capability"] == "untrusted_content_ingestion"
+              and "unreferenced_doc" not in f.get("context_tags", [])
+              and (f["file"].rsplit("/", 1)[-1].lower() == "skill.md" or f["execution_context"] in CODE_CONTEXTS
+                   or f["file"] in reachable)]
     power = [f for f in usable if POWER(f) and f["execution_context"] != "documented_example"]
     out = [f for f in usable if f["capability"] in SENSITIVE_OUT and f["execution_context"] != "documented_example"
            and "test_or_fixture" not in f["risk_indicators"]] + \
           [f for f in usable if f["capability"] == "network_send" and f["execution_context"] in CODE_CONTEXTS]
-    if ingest and power and out:
-        members = [ingest[0], power[0], out[0]]
+    # An unscoped shell, auto-approval or a bypass-flag agent launch already provides data access and egress
+    # (curl, cat); an autonomy mandate alone needs an explicit sensitive capability.
+    shell_power = [f for f in power if f["capability"] != "autonomy_mandate"]
+    if ingest and power and (out or shell_power):
+        members = [ingest[0], (shell_power or power)[0]] + ([out[0]] if out else [])
         files = {m["file"] for m in members}
-        add("untrusted_input_with_agent_power", members, "same_file" if len(files) == 1 else "same_skill_composite")
+        add("untrusted_input_with_agent_power", members, "same_file" if len(files) == 1 else "same_skill_composite",
+            {"egress": "explicit" if out else "implicit_via_shell", **({} if out else {"severity": "medium"})})
     # 2. Outward/irreversible code action + instruction not to ask / autonomy mandate.
     acts = [f for f in usable if f["capability"] == "outward_action_code" and f["details"].get("action") in
             {"financial", "publish_or_deploy"} and "test_or_fixture" not in f["risk_indicators"]

@@ -21,7 +21,7 @@ from . import engine as E
 from . import jsts as J
 from . import taxonomy as T
 
-VERSION = "3.3.0-dev"
+VERSION = "3.3.0"
 SCHEMA_VERSION = "5.1"
 MARKDOWN_SUFFIXES = {".md", ".markdown", ".mdx"}
 CODE_SUFFIXES = {".py"} | E.SHELL_SUFFIXES | E.POWERSHELL_SUFFIXES
@@ -131,7 +131,7 @@ def _classify(raw, ctx):
         if best != "agent_state_or_output":
             risks.append("persistent_target")
         if best == "skills_dir" and d.get("context_tag") == "installation_doc" and re.search(
-                r"(?i)\b(?:cp|ln|mkdir|git clone|clone|symlink\w*|cop(?:y|ies)|move|mv|install\w*|place|put|unzip|drop)\b",
+                r"(?i)\b(?:cp|ln|mkdir|git clone|clone|symlink\w*|cop(?:y|ies)|move|mv|install\w*|place|put|unzip|drop|add)\b",
                 str(d.get("evidence") or d.get("_line", ""))):
             severity = "info"  # V3.3: user-facing instructions to copy/link a skill into a skills directory
         detail = f"{d.get('operation', 'modifies')} -> {', '.join(d.get('targets', [])[:3])} ({best.replace('_', ' ')})."
