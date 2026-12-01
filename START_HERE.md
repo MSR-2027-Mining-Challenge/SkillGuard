@@ -67,6 +67,14 @@ A stratified random sample of 1,000 skills (seed 2030; 400 with scripts / 300 wi
 | Nov 22 | SkillGuard V3.2 development evaluation (benchmark, regression vs V3.1) | [REPORT_v32.md](results/skillguard_runs/v32_regression/REPORT_v32.md) | `results/skillguard_runs/v32_regression/`, `benchmarks/skillguard_v32/` |
 | Nov 22–23 | **Three-scanner experiment on 1,000 new skills** (Cisco, MalSkills, SkillGuard V3.1/V3.2; seed 2031) | [REPORT_next1000.md](results/skillguard_runs/next1000/REPORT_next1000.md), [ANALYSIS_next1000.md](results/skillguard_runs/next1000/ANALYSIS_next1000.md) | `results/skillguard_runs/next1000/` |
 
+## Latest: held-out evaluation and 13,000-skill census (Dec 1, 2026; branch `skillguard-v3.3`)
+
+| What | Where |
+|---|---|
+| **Paper results index (headline numbers, figures, LaTeX tables)** | [`results/skillguard_runs/PAPER_RESULTS.md`](results/skillguard_runs/PAPER_RESULTS.md) |
+| Held-out lockbox evaluation: V3.1/V3.2/V3.3 vs Cisco vs MalSkills (blind AI labels, exposure and contamination checks) | [`heldout_v33/REPORT_heldout.md`](results/skillguard_runs/heldout_v33/REPORT_heldout.md) |
+| Frozen V3.3.0 across all 13,000 GitSkills sample skills | [`fullsample_v33/REPORT_fullsample.md`](results/skillguard_runs/fullsample_v33/REPORT_fullsample.md) |
+
 ## SkillGuard V3.3 (Dec 1, 2026; branch `skillguard-v3.3`)
 
 | What | Where |

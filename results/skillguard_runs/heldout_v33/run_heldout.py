@@ -403,6 +403,27 @@ def stage_items():
 
 
 # ---------------------------------------------------------------------------------------------- metrics
+def alert_index():
+    alerts = defaultdict(list)
+    for r in rcsv(OUT / "scans/skillguard_behaviors.csv"):
+        if r["version"] == "v3.1" and r["priority"] == "none":
+            continue
+        for l in json.loads(r["locations"]):
+            f, n = parse_loc(l)
+            alerts[(f"skillguard_{r['version']}", r["skill_id"], f)].append(n)
+    for r in rcsv(OUT / "scans/skillguard_chains.csv"):
+        for e in json.loads(r["evidence"]):
+            f, n = parse_loc(e.split(" ")[0])
+            alerts[(f"skillguard_{r['version']}", r["skill_id"], f)].append(n)
+    for r in rcsv(OUT / "scans/cisco_findings.csv"):
+        if r["configuration"] == "Full folder | behavioral" and r["finding_kind"] == "security":
+            n = int(float(r["reported_line_number"])) if r["reported_line_number"] else 0
+            alerts[("cisco", r["skill_id"], r["file_path"])].append(n)
+    for r in rcsv(OUT / "scans/malskills_sso.csv"):
+        alerts[("malskills", r["skill_id"], r["file"])].append(int(float(r["line"])) if r["line"] else 0)
+    return alerts
+
+
 TOOLS = ["skillguard_v3.1", "skillguard_v3.2", "skillguard_v3.3", "cisco", "malskills"]
 
 
@@ -435,7 +456,17 @@ def stage_metrics():
                 "concerning": sum(r["label_security_relevance"] == "concerning" for r in rs)}
 
     per_tool = {t: m([r for r in rows if t in r["tools"].split(";")], t) for t in TOOLS}
-    exclusive = {t: m([r for r in rows if r["tools"] == t], t) for t in TOOLS}
+    alerts = alert_index()
+    fam = lambda t: "skillguard" if t.startswith("skillguard") else t
+
+    def others_near(r, t):
+        if not r["file"] or not r["line"]:
+            return set()
+        n = int(float(r["line"]))
+        return {u for u in TOOLS if fam(u) != fam(t) and any(x is not None and abs(x - n) <= 3
+                                                            for x in alerts.get((u, r["skill_id"], r["file"]), []))}
+    exclusive = {t: m([r for r in rows if t in r["tools"].split(";") and not others_near(r, t)], t) for t in TOOLS}
+    shared = {t: m([r for r in rows if t in r["tools"].split(";") and others_near(r, t)], t) for t in TOOLS}
     by_claim = []
     for t in TOOLS:
         g = defaultdict(list)
@@ -450,31 +481,24 @@ def stage_metrics():
     audit = []
     for p in sorted((OUT / "labels").glob("audit_*.csv")):
         audit += rcsv(p)
-    alerts = defaultdict(list)
-    sg = rcsv(OUT / "scans/skillguard_behaviors.csv")
-    for r in sg:
-        if r["version"] == "v3.1" and r["priority"] == "none":
-            continue
-        for l in json.loads(r["locations"]):
-            f, n = parse_loc(l)
-            alerts[(f"skillguard_{r['version']}", r["skill_id"], f)].append(n)
-    for r in rcsv(OUT / "scans/cisco_findings.csv"):
-        if r["configuration"] == "Full folder | behavioral" and r["finding_kind"] == "security":
-            n = int(float(r["reported_line_number"])) if r["reported_line_number"] else 0
-            alerts[("cisco", r["skill_id"], r["file_path"])].append(n)
-    for r in rcsv(OUT / "scans/malskills_sso.csv"):
-        alerts[("malskills", r["skill_id"], r["file"])].append(int(float(r["line"])) if r["line"] else 0)
     rec_rows = []
+    skill_flag = {t: set() for t in TOOLS}
+    for (t, sid, f), v in alerts.items():
+        skill_flag[t].add(sid)
     for a in audit:
         f, n = parse_loc(a["location"]) if a.get("location") else ("", None)
         hit = {t: any(n is not None and x is not None and abs(x - n) <= 3 for x in alerts.get((t, a["skill_id"], f), []))
                for t in TOOLS}
-        rec_rows.append({**a, **{f"found_{t}": hit[t] for t in TOOLS}})
+        rec_rows.append({**a, **{f"found_{t}": hit[t] for t in TOOLS},
+                         **{f"skill_flagged_{t}": a["skill_id"] in skill_flag[t] for t in TOOLS}})
     wcsv(OUT / "tables/recall_audit.csv", rec_rows)
     rel = [r for r in rec_rows if r.get("security_relevance") in ("concerning", "reviewable")]
     recall = {t: {"n": len(rel), "found": sum(r[f"found_{t}"] for r in rel),
                   "pct": round(100 * sum(r[f"found_{t}"] for r in rel) / len(rel), 1) if rel else None} for t in TOOLS}
     recall["any_tool"] = {"found": sum(any(r[f"found_{t}"] for t in TOOLS) for r in rel)}
+    recall_skill = {t: {"behaviors_in_flagged_skills": sum(r[f"skill_flagged_{t}"] for r in rel)} for t in TOOLS}
+    conc = [r for r in rel if r.get("security_relevance") == "concerning"]
+    recall_concerning = {t: {"n": len(conc), "found": sum(r[f"found_{t}"] for r in conc)} for t in TOOLS}
     recall_by_cat = Counter((r.get("expanded_category"), tuple(t for t in TOOLS if r[f"found_{t}"])) for r in rel)
     # runtime
     per = rcsv(OUT / "scans/skillguard_per_skill.csv")
@@ -495,7 +519,9 @@ def stage_metrics():
     flagged["malskills_sso"] = len({r["skill_id"] for r in rcsv(OUT / "scans/malskills_sso.csv")})
     flagged["malskills_malicious"] = sum(1 for r in rcsv(OUT / "scans/malskills_scans.csv") if r.get("verdict") == "malicious")
     summ = {"items_assessed": len(rows), "items_missing_labels": len(missing), "per_tool": per_tool,
-            "exclusive_items": exclusive, "recall_audit": recall,
+            "exclusive_items_by_location": exclusive, "shared_items_by_location": shared, "recall_audit": recall,
+            "recall_skill_level": recall_skill, "recall_concerning": recall_concerning,
+            "audit_behaviors": len(rec_rows), "audit_skills": len({r["skill_id"] for r in rec_rows}),
             "recall_by_category": {f"{k[0]}|{'+'.join(k[1]) or 'none'}": v for k, v in recall_by_cat.most_common()},
             "skills_flagged_of_250": flagged, "runtime": rt}
     (OUT / "summary.json").write_text(json.dumps(summ, indent=2) + "\n")
