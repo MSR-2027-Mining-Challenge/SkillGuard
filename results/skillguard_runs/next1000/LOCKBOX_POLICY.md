@@ -56,3 +56,10 @@ After the rewrite:
 - Because the outputs were publicly readable, a post-freeze evaluation should state this exposure.
 - It should also confirm that the evaluated SkillGuard version was not tuned using these files. V3.2 was frozen (source sha256 `c15e43c3…`) before the run.
 
+
+## Post-freeze evaluation (2026-12-01)
+
+- **Frozen version under evaluation:** SkillGuard V3.3.0, combined source sha256 `e40dc4ddb476783cea6d97c943f7706e3d576c9410439e55edf01c567b5a6925` (`src/skillguard/`). It is compared with V3.1 (`eebc59e7…`), V3.2 (`c15e43c3…`, `src/skillguard_v32/`), Cisco 2.3.1 and MalSkills.
+- **Evaluation script and protocol:** `results/skillguard_runs/heldout_v33/run_heldout.py` and `HELDOUT_PROTOCOL.md`, committed before any lockbox output or lockbox skill content was opened for this evaluation.
+- **No tuning:** V3.3 development used only the 750 open skills, earlier samples and synthetic fixtures. No lockbox item was opened during V3.3 development.
+- **Exposure statement:** the 2026-11-23 exposure applies to V3.1, V3.2, Cisco and MalSkills outputs. This evaluation reports it, together with a development-data contamination check (near-duplicates of lockbox skills among development skills).
