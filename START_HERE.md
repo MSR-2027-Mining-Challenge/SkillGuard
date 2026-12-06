@@ -67,7 +67,22 @@ A stratified random sample of 1,000 skills (seed 2030; 400 with scripts / 300 wi
 | Nov 22 | SkillGuard V3.2 development evaluation (benchmark, regression vs V3.1) | [REPORT_v32.md](results/skillguard_runs/v32_regression/REPORT_v32.md) | `results/skillguard_runs/v32_regression/`, `benchmarks/skillguard_v32/` |
 | Nov 22–23 | **Three-scanner experiment on 1,000 new skills** (Cisco, MalSkills, SkillGuard V3.1/V3.2; seed 2031) | [REPORT_next1000.md](results/skillguard_runs/next1000/REPORT_next1000.md), [ANALYSIS_next1000.md](results/skillguard_runs/next1000/ANALYSIS_next1000.md) | `results/skillguard_runs/next1000/` |
 
-## Latest: held-out evaluation and 13,000-skill census (Dec 1, 2026; branch `skillguard-v3.3`)
+## Latest: full GitSkills release with frozen V3.3.0 ("SkillFathom" in the paper) (Dec 6, 2026; branch `fulldataset-v33`)
+
+All 1,877,981 distinct SKILL.md contents (3.8 M occurrences) were scanned with the unchanged V3.3.0 analyzer. The pipeline first reproduced the 13,000-skill census exactly. The paper calls the analyzer SkillFathom; code and artifacts keep the SkillGuard name.
+
+| What | Where |
+|---|---|
+| **Concise results by RQ: read this first** | [`fulldataset_v33/PAPER_RESULTS_FULL_BY_RQ.md`](results/skillguard_runs/fulldataset_v33/PAPER_RESULTS_FULL_BY_RQ.md) |
+| Comprehensive report | [`fulldataset_v33/REPORT_fulldataset.md`](results/skillguard_runs/fulldataset_v33/REPORT_fulldataset.md) |
+| Folder guide, reproduction commands | [`fulldataset_v33/README.md`](results/skillguard_runs/fulldataset_v33/README.md) |
+| Statistics for LaTeX macros (full release; every evaluated population separately) | `fulldataset_v33/analysis/stats.json`, `population_stats.json` |
+| Exploratory review of 78 skills, case studies, proposed rules (not applied) | `fulldataset_v33/exploratory/DISCOVERY_LOG.md`, `CASE_STUDIES.md`, `PROPOSED_RULES.md` |
+| Open decisions and follow-ups | [`fulldataset_v33/UNRESOLVED_ISSUES.md`](results/skillguard_runs/fulldataset_v33/UNRESOLVED_ISSUES.md) |
+
+**Headline numbers** (primary population, 1,622,117 skills; repository-cluster bootstrap 95% CI): any reviewable behavior **14.5%** (13.9–15.1); agent-specific **12.7%**; general **3.1%**; high priority **0.83%**. 31% of repositories contain a flagged skill. Detector-observed rates, not human-validated.
+
+## Held-out evaluation and 13,000-skill census (Dec 1, 2026; branch `skillguard-v3.3`)
 
 | What | Where |
 |---|---|
@@ -133,6 +148,7 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests
 | Per-skill raw SkillGuard JSON (`raw/`, `raw_v2/`, `raw_v3/`) and executed-notebook copies (`main1000/provenance/`) | contain absolute local paths; every value is also in the tracked CSV tables, and the run settings are in `run_main1000.py` and the run log |
 | The blind-review answer key (`review_key_DO_NOT_OPEN_BEFORE_LABELING.csv`) | kept private so that a later blind review stays possible |
 | `.venv/` and `*.zip` archives | local environment and personal working copies |
+| `data/full/` | full GitSkills mirror (13 GB), derived batches (11 GB), raw scans and consolidated Parquet results of `fulldataset_v33`; rebuildable with its README |
 
 To re-create the raw data, download the database and re-run notebook 01 with the committed manifests. The run settings are in `results/skillguard_runs/main1000/run_main1000.py`.
 
