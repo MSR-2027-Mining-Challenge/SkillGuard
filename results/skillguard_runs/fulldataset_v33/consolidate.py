@@ -45,7 +45,7 @@ def main():
     if corpus.exists():
         c.sql(f"CREATE TABLE corpus AS SELECT * FROM read_csv('{corpus}', header=true, all_varchar=true)")
     else:
-        c.sql("CREATE TABLE corpus (repo VARCHAR, label VARCHAR, basis VARCHAR)")
+        c.sql("CREATE TABLE corpus (repo VARCHAR, label VARCHAR, path_regex VARCHAR, basis VARCHAR)")
     t0 = time.time()
     c.sql(f"CREATE TABLE sk AS SELECT * FROM read_parquet('{B}/skills.parquet', union_by_name=true)")
     c.sql(f"""CREATE TABLE skills AS SELECT r.*, coalesce(k.label, 'none') AS corpus_label, k.basis AS corpus_basis,
@@ -54,7 +54,9 @@ def main():
         (r.eligible AND coalesce(k.label, 'none') <> 'research_corpus') AS primary_population,
         s.* EXCLUDE (skill_key, skill_id, batch_id), s.skill_key IS NOT NULL AS scanned
         FROM read_parquet('{WORK}/reps.parquet') r LEFT JOIN sk s USING (skill_key)
-        LEFT JOIN corpus k ON k.repo = r.repo ORDER BY r.skill_key""")
+        LEFT JOIN corpus k ON k.repo = r.repo
+            AND (coalesce(k.path_regex, '') = '' OR regexp_matches(r.skill_path, '(?i)' || k.path_regex))
+        ORDER BY r.skill_key""")
     c.sql(f"COPY skills TO '{out}/skills.parquet' (FORMAT PARQUET, COMPRESSION zstd)")
     meta = "SELECT skill_key, skill_id, repo, file_sha, stratum, primary_population FROM skills"
     for name in ("findings", "chains", "links"):
