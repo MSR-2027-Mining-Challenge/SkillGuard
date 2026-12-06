@@ -191,9 +191,13 @@ held-out set (`population_stats.json`). The full dataset adds:
 
   | Tool and set | SKILL.md only | Full folder | Weighting |
   |---|---|---|---|
-  | Cisco, main1000 | 1.7% | 9.6% | weighted |
-  | Cisco, next1000 | 1.9% | 8.1% | weighted |
+  | Cisco, main1000, default analyzers | 1.7% | 8.2% | weighted |
+  | Cisco, main1000, + behavioral analyzer | 2.6% | 9.6% | weighted |
+  | Cisco, next1000 (SKILL.md: default; folder: behavioral)\* | 1.9% | 8.0% | weighted, excl. corpus |
   | SkillFathom, full release | 12.0% | 14.5% | unweighted primary |
+
+  \*Corrected 2026-12-06 (`paper/VERIFICATION_REPORT.md`): the earlier rows mixed configurations (main1000) and
+  subsets (next1000: 1.9% excluding corpus with 8.1% all usable). The figure was revised the same way.
 
   For Cisco, most of its detections need bundled files, with code the dominant evidence. For SkillFathom, most
   detections are visible in the SKILL.md instructions themselves. Different sets and weighting: the contrast is

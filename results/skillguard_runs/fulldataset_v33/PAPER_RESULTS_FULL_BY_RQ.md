@@ -36,9 +36,15 @@ sha256 `e40dc4dd…`).
 
    | Tool and set | SKILL.md only | Full folder |
    |---|---|---|
-   | Cisco, main1000 | 1.7% | 9.6% |
-   | Cisco, next1000 | 1.9% | 8.1% |
+   | Cisco, main1000, default analyzers | 1.7% | 8.2% |
+   | Cisco, main1000, + behavioral analyzer | 2.6% | 9.6% |
+   | Cisco, next1000 (SKILL.md: default; folder: behavioral)\* | 1.9% | 8.0% |
    | SkillFathom, full release | 12.0% | 14.5% |
+
+   \*Corrected 2026-12-06 (paper pipeline verification, `paper/VERIFICATION_REPORT.md`): the earlier table paired
+   main1000 SKILL.md-only/default (1.7%) with full-folder/behavioral (9.6%), and for next1000 combined the subset
+   excluding research corpus (1.9%) with the all-usable subset (8.1%). Rows now use one configuration per row where
+   it exists and the corpus-excluded subset throughout; next1000 has no same-configuration pair.
 
    82.6% of SkillFathom's flags are visible from SKILL.md alone. *New framing of prior runs.*
 2. **Held-out lockbox** (prior):
@@ -68,7 +74,7 @@ sha256 `e40dc4dd…`).
    those findings are lower bounds. Restricting to complete folders gives 13.5% (high priority 0.55%). *New.*
 3. **Eligibility is not neutral:** the notebook-03 rule removes 13% of skills, mostly truncated listings from 723
    aggregator repositories (53% of mega-repository skills). Including them lowers the headline to 13.7%.
-   Conclusions are unchanged across 12 sensitivity variants (13.5–15.1%). *New.*
+   Conclusions are unchanged across the population variants V0–V9 (13.5–15.1%) and occurrence weighting (14.8%); repository weighting gives 17.6% (corrected 2026-12-06: previously "12 variants (13.5–15.1%)", which excluded the repository-weighted variant). *New.*
 4. **Research corpora are widespread:** 14,233 adversarial, benchmark and fixture skills in 230 repositories (45%
    flagged, 19% high priority) must be removed, or rare-behavior and malware statistics are inflated. *New.*
 

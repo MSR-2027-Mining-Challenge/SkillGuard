@@ -52,7 +52,9 @@ def save(fig, name, data: pd.DataFrame):
     DATA.mkdir(exist_ok=True)
     fig.tight_layout()
     for ext in ("pdf", "png"):
-        fig.savefig(FIG / f"{name}.{ext}", dpi=300, bbox_inches="tight", pad_inches=0.02)
+        # no creation timestamp in the PDF, so unchanged inputs give byte-identical files
+        meta = {"CreationDate": None} if ext == "pdf" else None
+        fig.savefig(FIG / f"{name}.{ext}", dpi=300, bbox_inches="tight", pad_inches=0.02, metadata=meta)
     plt.close(fig)
     data.to_csv(DATA / f"{name}.csv", index=False)
 
@@ -66,7 +68,7 @@ def stats():
 
 
 def lab(v):
-    return f"{v:.1f}%" if v >= 1 else f"{v:.2f}%" if v >= 0.01 else f"{v:.3f}%"
+    return f"{half_up(v, 1 if v >= 1 else 2 if v >= 0.01 else 3)}%"
 
 
 def fig_category_prevalence():
@@ -329,38 +331,64 @@ def fig_scanner_gap():
     save(fig, "fig_heldout_scanner_comparison", d)
 
 
+def half_up(x, dp=1):
+    """Round half up (as the paper macros do), not Python's binary round-half-even."""
+    from decimal import ROUND_HALF_UP, Decimal
+    return format(Decimal(repr(float(x))).quantize(Decimal(1).scaleb(-dp), rounding=ROUND_HALF_UP), "f")
+
+
 def fig_skillmd_vs_full():
-    """SKILL.md-only vs full-folder detection: Cisco (main1000, next1000 runs) and SkillFathom on the full dataset."""
+    """SKILL.md-only vs full-folder detection: Cisco (main1000, next1000 runs) and SkillFathom on the full dataset.
+
+    Revised 2026-12-06 (paper pipeline review): main1000 values are read from cisco_by_configuration.csv instead of
+    being typed in, and shown for each configuration separately (the earlier row paired SKILL.md-only/default 1.7%
+    with full-folder/behavioral 9.6% under the label "default scan"); next1000 uses the subset excluding research-
+    corpus repositories, as population_stats.json and the paper macros do. next1000 has SKILL.md-only results only
+    for the default configuration and full-folder results only for the behavioral one, so its row stays mixed and is
+    marked with an asterisk.
+    """
+    m1 = pd.read_csv(next(iter((REPO / "results/skillguard_runs/main1000/consolidated").glob(
+        "*/tables/cisco_by_configuration.csv")))).set_index("measure").weighted_pct
     n1 = pd.read_csv(REPO / "results/skillguard_runs/next1000/analysis/2026-11-23_040133/prevalence.csv")
-    n1 = n1[n1.subset == "all usable"].set_index("measure").weighted_pct
+    n1 = n1[n1.subset == "excluding research-corpus repositories"].set_index("measure").weighted_pct
     st = stats()
+    c = "Cisco security finding: "
     rows = [
-        {"experiment": "Cisco, initial 1,000 (main1000)", "skill_md_only_pct": 1.7, "full_folder_pct": 9.6,
-         "source": "main1000 REPORT_main1000.md (weighted, default scan)"},
-        {"experiment": "Cisco, extended 1,000 (next1000)", "skill_md_only_pct": float(n1["cisco_core_skillmd_default"]),
-         "full_folder_pct": float(n1["cisco_core_full_behavioral"]), "source": "next1000 prevalence.csv (weighted)"},
-        {"experiment": "SkillFathom, full dataset", "skill_md_only_pct": st["prev.skillmd_only_flag"]["pct"],
+        {"experiment": "Cisco, initial 1k, default", "skill_md_only_pct": float(m1[c + "SKILL.md only | default"]),
+         "full_folder_pct": float(m1[c + "Full folder | default"]),
+         "source": "main1000 cisco_by_configuration.csv (design-weighted), default analyzers in both scopes"},
+        {"experiment": "Cisco, initial 1k, +behavioral", "skill_md_only_pct": float(m1[c + "SKILL.md only | behavioral"]),
+         "full_folder_pct": float(m1[c + "Full folder | behavioral"]),
+         "source": "main1000 cisco_by_configuration.csv (design-weighted), behavioral analyzer in both scopes"},
+        {"experiment": "Cisco, extended 1k*", "skill_md_only_pct": float(n1["cisco_core_skillmd_default"]),
+         "full_folder_pct": float(n1["cisco_core_full_behavioral"]),
+         "source": "next1000 prevalence.csv, excluding research corpus (design-weighted); SKILL.md default vs "
+                   "full-folder behavioral"},
+        {"experiment": "SkillFathom, full release", "skill_md_only_pct": st["prev.skillmd_only_flag"]["pct"],
          "full_folder_pct": st["prev.any_reviewable"]["pct"], "source": "fulldataset_v33 stats.json (unweighted, primary)"},
     ]
     d = pd.DataFrame(rows)
-    fig, ax = plt.subplots(figsize=(W1, 1.75))
+    fig, ax = plt.subplots(figsize=(W1, 2.0))
     y = np.arange(len(d))
     ax.hlines(y, d.skill_md_only_pct, d.full_folder_pct, color=GRID, linewidth=2)
     ax.scatter(d.skill_md_only_pct, y, color=S[1], s=16, zorder=3, label="SKILL.md only", edgecolor="white")
     ax.scatter(d.full_folder_pct, y, color=S[0], s=16, zorder=3, label="Full folder", edgecolor="white")
     for yi, a_, b_ in zip(y, d.skill_md_only_pct, d.full_folder_pct):
-        ax.text(b_ + 0.35, yi, f"{b_:.1f}%", fontsize=5.6, color=INK, va="center")
-        ax.text(a_, yi - 0.14, f"{a_:.1f}%", fontsize=5.6, color=INK, ha="center", va="bottom")
+        ax.text(b_ + 0.35, yi, f"{half_up(b_)}%", fontsize=5.6, color=INK, va="center")
+        ax.text(a_, yi - 0.14, f"{half_up(a_)}%", fontsize=5.6, color=INK, ha="center", va="bottom")
     ax.set_yticks(y, d.experiment, fontsize=6, color=INK)
     ax.invert_yaxis()
     ax.set_xlim(0, d.full_folder_pct.max() * 1.25)
     ax.set_xlabel("% of skills flagged")
     style(ax)
-    ax.legend(frameon=False, fontsize=5.8, ncol=2, loc="upper center", bbox_to_anchor=(0.3, -0.42))
+    ax.legend(frameon=False, fontsize=5.8, ncol=2, loc="upper center", bbox_to_anchor=(0.3, -0.36))
+    fig.text(0.01, 0.0, "* SKILL.md-only: default analyzers; full folder: behavioral analyzer", fontsize=5, color=INK,
+             ha="left", va="bottom")
     save(fig, "fig_skillmd_vs_full_folder", d)
 
 
 def main():
+    failed = []
     for f in (fig_category_prevalence, fig_subcategory, fig_evidence_location, fig_strata, fig_themes, fig_theme_pairs,
               fig_weighting, fig_lorenz, fig_sample_vs_full, fig_sensitivity, fig_chains, fig_popularity,
               fig_scanner_gap, fig_skillmd_vs_full):
@@ -369,6 +397,9 @@ def main():
             print("ok", f.__name__)
         except Exception as exc:  # noqa: BLE001
             print("FAILED", f.__name__, type(exc).__name__, exc)
+            failed.append(f.__name__)
+    if failed:
+        raise SystemExit(f"{len(failed)} figure(s) failed: {failed}")
 
 
 if __name__ == "__main__":
