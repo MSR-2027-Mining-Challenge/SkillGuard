@@ -268,3 +268,8 @@ results/reports/agent_skills_sample/*next1000-seed2031-batch*/
 # Only the checksum files are tracked, so later tampering or early edits remain detectable.
 results/skillguard_runs/next1000/**/sealed/*
 !results/skillguard_runs/next1000/**/sealed/SHA256SUMS
+
+# Full GitSkills release (Parquet mirror), work DBs and full-dataset scan outputs (local only)
+data/full/
+*.duckdb
+*.duckdb.wal
