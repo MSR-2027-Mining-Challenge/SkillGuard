@@ -77,6 +77,8 @@ All 1,877,981 distinct SKILL.md contents (3.8 M occurrences) were scanned with t
 | Comprehensive report | [`fulldataset_v33/REPORT_fulldataset.md`](results/skillguard_runs/fulldataset_v33/REPORT_fulldataset.md) |
 | Folder guide, reproduction commands | [`fulldataset_v33/README.md`](results/skillguard_runs/fulldataset_v33/README.md) |
 | Statistics for LaTeX macros (full release; every evaluated population separately) | `fulldataset_v33/analysis/stats.json`, `population_stats.json` |
+| **Paper numbers, tables and figures for Overleaf (generated; one command)** | [`paper/README.md`](results/skillguard_runs/paper/README.md), export in [`paper/overleaf_export/`](results/skillguard_runs/paper/overleaf_export/INTEGRATION_GUIDE.md) |
+| Verification of all saved statistics (documented discrepancies, corrections) | [`paper/VERIFICATION_REPORT.md`](results/skillguard_runs/paper/VERIFICATION_REPORT.md) |
 | Exploratory review of 78 skills, case studies, proposed rules (not applied) | `fulldataset_v33/exploratory/DISCOVERY_LOG.md`, `CASE_STUDIES.md`, `PROPOSED_RULES.md` |
 | Open decisions and follow-ups | [`fulldataset_v33/UNRESOLVED_ISSUES.md`](results/skillguard_runs/fulldataset_v33/UNRESOLVED_ISSUES.md) |
 

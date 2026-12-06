@@ -20,6 +20,10 @@ Start with **[REPORT_fulldataset.md](REPORT_fulldataset.md)** (comprehensive) or
 | [UNRESOLVED_ISSUES.md](UNRESOLVED_ISSUES.md) | open decisions, validity gaps, follow-ups |
 | [PROGRESS_LOG.md](PROGRESS_LOG.md) | decisions with reasons, timeline, resume commands |
 
+**Paper integration:** LaTeX macros, tables and figure copies are generated from the files below by
+[`../paper/build_paper_package.py`](../paper/README.md); verification results are in
+[`../paper/VERIFICATION_REPORT.md`](../paper/VERIFICATION_REPORT.md).
+
 ## Machine-readable results (tracked)
 
 - `analysis/stats.json`, `stats.csv`: every statistic for the full release (id, population, numerator, denominator,
@@ -27,7 +31,8 @@ Start with **[REPORT_fulldataset.md](REPORT_fulldataset.md)** (comprehensive) or
 - `analysis/population_stats.json`, `.csv`: the same schema for each separately evaluated population (13k census,
   full, main1000, next1000, held-out 250, exploratory 78). Populations are never pooled.
 - `analysis/tables/*.csv`: all analysis tables. `figures/`: PDF, PNG and `figures/data/*.csv`.
-- `validation/`: reproduction checks. `audit/`: dataset audit. `research_corpus_repos.csv`: corpus labels.
+- `validation/`: reproduction checks; `run_performance.json` (scan timing and batch facts, extracted from the local
+  scan metadata by `extract_run_performance.py`). `audit/`: dataset audit. `research_corpus_repos.csv`: corpus labels.
 - `exploratory/`: selection manifest (`candidates.csv`), assessments, probe sizing.
 
 Large data (the mirror, batches, raw scans, consolidated Parquet results, review exports) stay under `data/full/`

@@ -32,6 +32,7 @@ not applied to code or artifacts. The detection logic was not modified; `run_sca
 8. The full run restricted to the 13k sample is identical to the reproduction run (`validation/full_vs_repro_13k.json`).
 9. Concentration review and reclassification (230 corpus repositories, 14,233 representatives); final consolidate, analysis (B = 1,000), population stats and figures (layout checked visually; legend and label fixes).
 10. Keyword sizing of exploratory patterns (`exploratory/probe_prevalence.py`); discovery log, case studies, proposed rules, sample-vs-full, sensitivity, reports.
+11. (2026-12-06) Paper pipeline (`../paper/`): verification of all saved statistics (80 checks ok, 16 documented discrepancies, 0 unexplained), 1,530 LaTeX macros, 12 tables using `\toolname`, Overleaf export with the 14 figures. Run timing extracted to `validation/run_performance.json` (`extract_run_performance.py`; the 746 s benchmark wall is transcribed from step 4). Corrections, each noted in place: RQ2 SKILL.md-only vs full-folder rows (mixed Cisco configurations and next1000 subsets) in PAPER_RESULTS_FULL_BY_RQ.md, REPORT_fulldataset.md and `fig_skillmd_vs_full_folder`; the sensitivity range sentence; half-up figure labels; timestamp-free figure PDFs; `figures_full.py` now fails on a figure error.
 
 ## How to resume
 
