@@ -2,7 +2,7 @@
 
 Produced by `results/skillguard_runs/paper/verify_stats.py`. Each check re-derives a statistic from the saved results. Status: **ok**; **documented** (a real discrepancy, explained here and handled explicitly by the macros; no saved result was changed); **error** (unexplained; the build stops).
 
-Summary: 80 ok, 16 documented, 0 error.
+Summary: 80 ok, 17 documented, 0 error.
 
 ## A. Arithmetic (pct = 100 x numerator / denominator)
 
@@ -138,4 +138,5 @@ Summary: 80 ok, 16 documented, 0 error.
 | K14 corrected: sensitivity range | documented | PAPER_RESULTS_FULL_BY_RQ.md said 'across 12 sensitivity variants (13.5–15.1%)'; the range covers V0–V10 only, V11 (repository-weighted) is 17.6%. The sentence was corrected on 2026-12-06 with a note; macros \FullSensPopulationVariantsMin/MaxReviewablePct cover V0–V9. |
 | K15 corrected: SKILL.md-only vs full-folder contrast | documented | The RQ2 tables (PAPER_RESULTS_FULL_BY_RQ.md, REPORT_fulldataset.md) and fig_skillmd_vs_full_folder paired main1000 SKILL.md-only/default (1.7%) with full-folder/behavioral (9.6%), and for next1000 mixed the corpus-excluded (1.9%) and all-usable (8.1%) subsets; the figure also had the main1000 values typed in. Corrected on 2026-12-06 with notes: one configuration per main1000 row, corpus-excluded next1000 subset, values read from the tables. |
 | K16 corrected: figure label rounding | documented | figures_full.py printed labels with Python's binary rounding; three labels were one unit lower than the half-up macros (0.73 vs 0.74, 0.35 vs 0.36). Labels now round half up; PDFs carry no timestamp; the script fails on a figure error instead of printing and exiting 0. |
+| K17 corrected: supplementary figure labels | documented | fig_category_prevalence_full coloured T8 like a general category without a legend entry; fig_prevalence_by_composition_full called chain_pct (any chain, single-file chains included) 'Cross-file chain'. Both relabelled on 2026-12-06; values unchanged. |
 | K13 counts stored with value | documented | findings.*, chains.total and runtime records store a count as numerator and the statistic in 'value'; their numerator/denominator is not a proportion. |

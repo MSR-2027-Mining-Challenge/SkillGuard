@@ -444,6 +444,9 @@ def known(V: Verifier, st: dict, S: Sources) -> None:
     V.note("K16 corrected: figure label rounding", "figures_full.py printed labels with Python's binary rounding; "
            "three labels were one unit lower than the half-up macros (0.73 vs 0.74, 0.35 vs 0.36). Labels now round "
            "half up; PDFs carry no timestamp; the script fails on a figure error instead of printing and exiting 0.")
+    V.note("K17 corrected: supplementary figure labels", "fig_category_prevalence_full coloured T8 like a general "
+           "category without a legend entry; fig_prevalence_by_composition_full called chain_pct (any chain, "
+           "single-file chains included) 'Cross-file chain'. Both relabelled on 2026-12-06; values unchanged.")
     V.note("K13 counts stored with value", "findings.*, chains.total and runtime records store a count as numerator and "
            "the statistic in 'value'; their numerator/denominator is not a proportion.")
 

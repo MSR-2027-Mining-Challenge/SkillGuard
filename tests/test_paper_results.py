@@ -7,11 +7,14 @@ Run from the repository root:
 * FormattingTests: rounding, thousands separators, intervals, escaping and macro names.
 * RegistryTests: duplicate, invalid and inconsistent macros are rejected.
 * MissingInputTests: removing a statistic from a temporary copy of the inputs makes generation fail loudly.
-* GeneratedOutputTests: the generated .tex is well formed, deterministic, matches the committed export, keeps
-  populations apart, and tables use only defined macros and \\toolname.
+* GeneratedOutputTests: the generated .tex, tables and manuscript figures are well formed, deterministic, match the
+  committed export, keep populations apart, and tables use only defined macros and \\toolname.
+* FigureTests: every printed figure value equals its macro's formatted value, and the manuscript figures are kept
+  apart from the supplementary collection in the export.
 Nothing outside temporary folders is written.
 """
 
+import csv
 import json
 import re
 import shutil
@@ -24,6 +27,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PAPER = ROOT / "results/skillguard_runs/paper"
 sys.path.insert(0, str(PAPER))
 
+import build_paper_package  # noqa: E402
+import generate_figures  # noqa: E402
 import generate_macros  # noqa: E402
 import generate_tables  # noqa: E402
 import macro_specs  # noqa: E402
@@ -191,6 +196,8 @@ class GeneratedOutputTests(unittest.TestCase):
         S = Sources()
         cls.tables = generate_tables.generate(macro_specs.build(S), S, cls.out1 / "tables")
         generate_tables.generate(macro_specs.build(Sources()), Sources(), cls.out2 / "tables")
+        cls.figures = generate_figures.generate(cls.reg, Sources(), cls.out1)
+        generate_figures.generate(macro_specs.build(Sources()), Sources(), cls.out2)
         cls.tex = (cls.out1 / "results_macros.tex").read_text(encoding="utf-8")
         cls.names = {m.name for m in cls.reg.macros}
 
@@ -291,10 +298,63 @@ class GeneratedOutputTests(unittest.TestCase):
         self.assertGreater(len(refs), 20)
         self.assertEqual(sorted(refs - self.names), [], "guide references undefined macros")
 
+    def test_manuscript_figures_written(self):
+        self.assertEqual(self.figures, generate_figures.MANUSCRIPT)
+        for n in self.figures:
+            for sub, ext in build_paper_package.MANUSCRIPT_DIRS.items():
+                self.assertTrue((self.out1 / sub / f"{n}{ext}").is_file(), f"missing {sub}/{n}{ext}")
+
+    def test_figure_labels_equal_macros(self):
+        rows = {m.name: m for m in self.reg.macros}
+        for n in self.figures:
+            with open(self.out1 / "figure_data" / f"{n}.csv", newline="", encoding="utf-8") as f:
+                data = list(csv.DictReader(f))
+            self.assertTrue(data, n)
+            for r in data:
+                if r["macro"]:
+                    m = rows[r["macro"].lstrip("\\")]
+                    self.assertEqual(r["label"], m.formatted.replace("{,}", ","), f"{n}: {r['element']}")
+                    if isinstance(m.raw, str):
+                        self.assertEqual(r["raw"], m.raw)
+                    else:
+                        self.assertAlmostEqual(float(r["raw"]), float(m.raw), places=9)
+                else:
+                    self.assertTrue(r["source"], f"{n}: {r['element']} has neither a macro nor a source")
+                self.assertNotIn("SkillGuard", r["element"] + r["label"])
+
     def test_verification_has_no_errors(self):
         V = verify_stats.run()
         errors = [c for c in V.checks if c.status == "error"]
         self.assertEqual(errors, [])
+
+
+class FigureExportTests(unittest.TestCase):
+    """The committed export keeps the selected manuscript figures apart from the supplementary collection."""
+
+    def stems(self, d):
+        return sorted(p.stem for p in (EXPORT / d).iterdir() if p.is_file())
+
+    def test_manuscript_folders_hold_only_the_selected_figures(self):
+        for sub in build_paper_package.MANUSCRIPT_DIRS:
+            self.assertEqual(self.stems(sub), sorted(generate_figures.MANUSCRIPT), sub)
+
+    def test_supplementary_collection_complete_and_separate(self):
+        names = sorted(build_paper_package.candidate_figures())
+        for sub in ("figures", "previews"):
+            self.assertEqual(self.stems(f"{build_paper_package.SUPPLEMENTARY}/{sub}"), names)
+        self.assertEqual(set(names) & set(generate_figures.MANUSCRIPT), set())
+
+    def test_supplementary_copies_match_sources(self):
+        for n in build_paper_package.candidate_figures():
+            for ext, sub in (("pdf", "figures"), ("png", "previews")):
+                self.assertEqual((EXPORT / build_paper_package.SUPPLEMENTARY / sub / f"{n}.{ext}").read_bytes(),
+                                 (build_paper_package.FIG_SRC / f"{n}.{ext}").read_bytes(), n)
+
+    def test_manifest_lists_every_file(self):
+        man = json.loads((EXPORT / "MANIFEST.json").read_text())["files"]
+        files = {p.relative_to(EXPORT).as_posix() for p in EXPORT.rglob("*")
+                 if p.is_file() and p.name != "MANIFEST.json"}
+        self.assertEqual(set(man), files)
 
 
 if __name__ == "__main__":

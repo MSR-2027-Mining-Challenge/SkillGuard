@@ -9,10 +9,11 @@ nothing here should be edited by hand. Written by hand: this guide. Generated: e
 |---|---|---|
 | `results_macros.tex` (project root) | `results_macros.tex` | replaces the empty placeholder |
 | `tables/*.tex` | `tables/` | 12 tables; each references macros from `results_macros.tex` |
-| `figures/*.pdf` | `figures/` | the 14 candidate figures (vector PDF). Upload only the ones you use |
+| `figures/*.pdf` | `figures/` | the 6 selected manuscript figures (vector PDF), drawn from the macros |
+| `figures_supp/*.pdf` (only if used) | `supplementary/figures/` | the complete collection of 14 exploratory and supplementary figures; upload only one you decide to use |
 
-Do **not** upload: `previews/` (PNG previews for reading on GitHub), `macros.json`, `macros.csv`,
-`MACRO_REFERENCE.md`, `MANIFEST.json`. They are for the team.
+Do **not** upload: `previews/` and `supplementary/previews/` (PNG previews for reading on GitHub), `figure_data/`,
+`macros.json`, `macros.csv`, `MACRO_REFERENCE.md`, `MANIFEST.json`. They are for the team.
 
 ## 2. Preamble
 
@@ -167,19 +168,88 @@ The existing Overleaf held-out table (built from `heldout_v33/tables/tool_compar
 
 ## 6. Figures
 
-All 14 candidates are in `figures/` (PDF) and `previews/` (PNG). `results/skillguard_runs/fulldataset_v33/FIGURES.md`
-says which are suggested for the paper. Figures are images and cannot use `\toolname`. Two of them print the name
-"SkillFathom": `fig_heldout_scanner_comparison` and `fig_skillmd_vs_full_folder`. If the name changes, edit the label
-strings in `results/skillguard_runs/fulldataset_v33/figures_full.py` and rebuild with `--regenerate-figures`.
+There are two separate sets.
+
+- **Manuscript figures**: `figures/` (PDF), `previews/` (PNG) and `figure_data/` (CSV). Six selected and refined figures,
+  drawn by `results/skillguard_runs/paper/generate_figures.py` from the same verified registry as
+  `results_macros.tex`. Every value label printed in a figure is the formatted value of a macro, so a figure cannot
+  disagree with the text. `figure_data/<figure>.csv` lists each plotted value with its macro name, raw value and printed
+  label. The few values without a macro (per-category evidence-location shares) give their source table and row.
+- **Supplementary collection**: `supplementary/figures/` and `supplementary/previews/`. All 14 candidate figures from
+  `results/skillguard_runs/fulldataset_v33/figures_full.py`, unchanged in selection. Use them for an appendix, the
+  artifact or team discussion. `results/skillguard_runs/fulldataset_v33/FIGURES.md` describes each one.
+
+| Manuscript figure | RQ | Shows | Replaces candidate |
+|---|---|---|---|
+| `fig_categories` | RQ1 | rate of each category T1–T10 in the primary population, 95% CIs; agent-specific, general and chains (T8) coloured separately | `fig_category_prevalence_full` |
+| `fig_evidence_location` | RQ1 | where the evidence of each category's findings sits, plus an all-findings row; executable-code share printed when ≥ 8% | `fig_evidence_location_full` |
+| `fig_composition` | RQ3 | any-reviewable, agent-specific, general and high-priority rates by package composition | `fig_prevalence_by_composition_full` |
+| `fig_skillmd_vs_folder` | RQ2 | SKILL.md-only vs full-folder flag rates for Cisco (initial and extended 1k) and the analyzer on the full release | `fig_skillmd_vs_full_folder` |
+| `fig_heldout_comparison` | RQ2 | held-out lockbox: alerts correct and security-relevant (95% CIs) and recall as found/73 for the three tools | `fig_heldout_scanner_comparison` |
+| `fig_headline_populations` | RQ1 | new: headline rates in the 13k sample, the primary population and all non-corpus skills side by side | (none) |
+
+`fig_headline_populations` shows both undecided headline candidates. Drop it or keep it once the headline is chosen
+(Section 3). The all-non-corpus population has no computed interval, and the figure says so.
+
+Figures are images and cannot use `\toolname`. The analyzer's printed name comes from one constant,
+`TOOL_LABEL` in `results/skillguard_runs/paper/generate_figures.py` (used in `fig_skillmd_vs_folder` and
+`fig_heldout_comparison`). If the name changes, edit it there and rerun the build. In the supplementary collection, the
+name is in the label strings of `results/skillguard_runs/fulldataset_v33/figures_full.py`; rebuild with
+`--regenerate-figures`.
+
+Suggested figure environments (the captions use macros, so their numbers stay current):
 
 ```latex
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\linewidth]{figures/fig_category_prevalence_full}
-  \caption{Behavior categories in \FullPrimarySkills{} skills (\%, 95\% CI).}
+  \includegraphics[width=\linewidth]{figures/fig_categories}
+  \caption{Detector-observed rate of each behavior category in the \FullPrimarySkills{} skills of the primary
+    population (\%, 95\% CI). T1--T3 are agent-specific; T8 marks cross-file chains.}
   \label{fig:categories}
 \end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_evidence_location}
+  \caption{Where the evidence of the \FullPrimaryReviewableFindings{} reviewable findings sits, by category. Only
+    \FullPrimaryEvidenceCodePct\% of all findings rest on executable code.}
+  \label{fig:evidence}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_composition}
+  \caption{Flag rates by package composition. \FullPrimaryScriptsSkills{} skills ship scripts.}
+  \label{fig:composition}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_skillmd_vs_folder}
+  \caption{Share of skills flagged when only SKILL.md is scanned versus the full skill folder.}
+  \label{fig:skillmd}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_heldout_comparison}
+  \caption{Held-out comparison on \HeldoutSkills{} sealed skills: share of alerts that are correct and
+    security-relevant (95\% CI), and how many of the \HeldoutRecallBehaviors{} audited behaviors each tool reports.
+    Labels are AI-assisted.}
+  \label{fig:heldout}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_headline_populations}
+  \caption{Headline rates in the 13k sample (\SampleSkills{} skills), the primary population (\FullPrimarySkills{})
+    and all non-corpus skills (\FullNonCorpusSkills{}).}
+  \label{fig:populations}
+\end{figure}
 ```
+
+To use a supplementary figure, upload it from `supplementary/figures/` into an Overleaf folder such as `figures_supp/`
+and reference it as `figures_supp/<name>`.
 
 ## 7. Regenerating
 
@@ -189,8 +259,9 @@ From the repository root, with the project's Python 3.14 virtual environment:
 .venv/bin/python -I results/skillguard_runs/paper/build_paper_package.py
 ```
 
-This verifies the saved statistics, then writes macros, tables, figure copies and `MANIFEST.json` here. It reruns no
-scan, Cisco or MalSkills. Add `--regenerate-figures` to redraw the 14 figures from the committed tables first.
+This verifies the saved statistics, then writes macros, tables, the six manuscript figures (always redrawn), the
+supplementary collection and `MANIFEST.json` here. It reruns no scan, Cisco or MalSkills. Add `--regenerate-figures`
+to also redraw the 14 supplementary figures from the committed tables first.
 Then upload the changed files (compare `MANIFEST.json` hashes) to Overleaf.
 
 ```bash
@@ -198,7 +269,8 @@ Then upload the changed files (compare `MANIFEST.json` hashes) to Overleaf.
 ```
 
 The tests check formatting, uniqueness, determinism, missing-input failures, population prefixes, that the tables
-use only defined macros and `\toolname`, and that this export matches a fresh build.
+use only defined macros and `\toolname`, that every printed figure label equals its macro, that the manuscript and
+supplementary figure sets stay separate, and that this export matches a fresh build.
 
 If verification fails, the build stops and writes nothing; read `results/skillguard_runs/paper/VERIFICATION_REPORT.md`.
 If an experiment output changes on purpose, rerun the build and commit the new export together with the data.

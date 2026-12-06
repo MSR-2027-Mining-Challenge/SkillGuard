@@ -2,11 +2,15 @@
 
 Steps:
   1 verify the saved statistics (verify_stats.py); stop on any unexplained mismatch
-  2 generate results_macros.tex, macros.json/.csv and MACRO_REFERENCE.md (generate_macros.py)
-  3 generate the LaTeX tables (generate_tables.py)
-  4 optionally regenerate the 14 candidate figures from the committed tables (fulldataset_v33/figures_full.py)
-  5 copy the figure PDFs (for Overleaf) and PNG previews into the export folder
-  6 write MANIFEST.json with the sha256 of every exported file
+  2 optionally regenerate the 14-figure supplementary collection from the committed tables
+    (fulldataset_v33/figures_full.py, --regenerate-figures)
+  3 generate results_macros.tex, macros.json/.csv and MACRO_REFERENCE.md (generate_macros.py)
+  4 generate the LaTeX tables (generate_tables.py)
+  5 draw the selected manuscript figures from the same macro registry (generate_figures.py):
+    figures/ (PDF for Overleaf), previews/ (PNG), figure_data/ (plotted values with their macro names)
+  6 copy the complete exploratory and supplementary collection, kept apart from the manuscript set:
+    supplementary/figures/ (PDF) and supplementary/previews/ (PNG)
+  7 write MANIFEST.json with the sha256 of every exported file
 
 Usage (repository root):
     .venv/bin/python -I results/skillguard_runs/paper/build_paper_package.py [--regenerate-figures] [--out DIR]
@@ -25,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paperlib import HERE, REPO, RUNS, Sources, rel, sha256  # noqa: E402
+import generate_figures  # noqa: E402
 import generate_macros  # noqa: E402
 import generate_tables  # noqa: E402
 import macro_specs  # noqa: E402
@@ -33,6 +38,8 @@ import verify_stats  # noqa: E402
 FIG_SRC = RUNS / "fulldataset_v33/figures"
 FIG_GUIDE = RUNS / "fulldataset_v33/FIGURES.md"
 EXPECTED_FIGURES = 14
+SUPPLEMENTARY = "supplementary"
+MANUSCRIPT_DIRS = {"figures": ".pdf", "previews": ".png", "figure_data": ".csv"}
 # Files in the export folder that are written by hand, not by this script (kept, hashed, never overwritten).
 STATIC = {"INTEGRATION_GUIDE.md"}
 
@@ -44,20 +51,32 @@ def candidate_figures() -> list[str]:
     return names
 
 
-def copy_figures(out: Path) -> list[str]:
+def copy_supplementary(out: Path) -> list[str]:
+    """Copy the full candidate collection into out/supplementary/, apart from the manuscript figures."""
     names = candidate_figures()
-    (out / "figures").mkdir(parents=True, exist_ok=True)
-    (out / "previews").mkdir(parents=True, exist_ok=True)
+    base = out / SUPPLEMENTARY
+    for sub in ("figures", "previews"):
+        (base / sub).mkdir(parents=True, exist_ok=True)
     for n in names:
         for ext, sub in (("pdf", "figures"), ("png", "previews")):
             src = FIG_SRC / f"{n}.{ext}"
             if not src.is_file():
                 raise SystemExit(f"missing figure {rel(src)}; run with --regenerate-figures")
-            shutil.copyfile(src, out / sub / f"{n}.{ext}")
-    stale = [p for sub in ("figures", "previews") for p in (out / sub).iterdir() if p.stem not in names]
-    for p in stale:
-        p.unlink()
+            shutil.copyfile(src, base / sub / f"{n}.{ext}")
+    for sub in ("figures", "previews"):
+        for p in (base / sub).iterdir():
+            if p.stem not in names:
+                p.unlink()
     return names
+
+
+def remove_stale_manuscript(out: Path, names: list[str]) -> None:
+    for sub, ext in MANUSCRIPT_DIRS.items():
+        d = out / sub
+        if d.is_dir():
+            for p in d.iterdir():
+                if p.stem not in names or p.suffix != ext:
+                    p.unlink()
 
 
 def manifest(out: Path) -> None:
@@ -84,9 +103,12 @@ def build(out: Path, regenerate_figures: bool = False, quiet: bool = False) -> d
     stale = [p for p in (out / "tables").glob("*.tex") if p.name not in tabs]
     for p in stale:
         p.unlink()
-    figs = copy_figures(out)
+    figs = generate_figures.generate(reg, S, out)
+    remove_stale_manuscript(out, figs)
+    supp = copy_supplementary(out)
     manifest(out)
-    summary = {"macros": len(reg.macros), "tables": len(tabs), "figures": len(figs),
+    summary = {"macros": len(reg.macros), "tables": len(tabs), "manuscript_figures": len(figs),
+               "supplementary_figures": len(supp),
                "checks": {s: sum(c.status == s for c in V.checks) for s in ("ok", "documented", "error")}}
     if not quiet:
         print(json.dumps(summary, indent=1))
@@ -98,7 +120,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=HERE / "overleaf_export")
     ap.add_argument("--regenerate-figures", action="store_true",
-                    help="rerun fulldataset_v33/figures_full.py before copying (needs matplotlib; reads committed tables)")
+                    help="also redraw the 14-figure supplementary collection (fulldataset_v33/figures_full.py, "
+                         "reads committed tables); the manuscript figures are always redrawn")
     a = ap.parse_args()
     build(a.out, a.regenerate_figures)
 

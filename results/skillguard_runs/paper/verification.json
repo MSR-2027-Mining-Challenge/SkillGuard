@@ -1,7 +1,7 @@
 {
  "counts": {
   "ok": 80,
-  "documented": 16,
+  "documented": 17,
   "error": 0
  },
  "inputs": {
@@ -609,6 +609,12 @@
    "id": "K16 corrected: figure label rounding",
    "status": "documented",
    "detail": "figures_full.py printed labels with Python's binary rounding; three labels were one unit lower than the half-up macros (0.73 vs 0.74, 0.35 vs 0.36). Labels now round half up; PDFs carry no timestamp; the script fails on a figure error instead of printing and exiting 0."
+  },
+  {
+   "group": "K",
+   "id": "K17 corrected: supplementary figure labels",
+   "status": "documented",
+   "detail": "fig_category_prevalence_full coloured T8 like a general category without a legend entry; fig_prevalence_by_composition_full called chain_pct (any chain, single-file chains included) 'Cross-file chain'. Both relabelled on 2026-12-06; values unchanged."
   },
   {
    "group": "K",
