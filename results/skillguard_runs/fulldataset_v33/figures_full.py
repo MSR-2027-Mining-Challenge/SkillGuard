@@ -75,7 +75,8 @@ def fig_category_prevalence():
     d = T("category_prevalence").sort_values("pct")
     fig, ax = plt.subplots(figsize=(W1, 2.55))
     y = np.arange(len(d))
-    col = [S[0] if a else S[1] for a in d.agent_specific]
+    # T8 (chains) is neither agent-specific nor general in stats.json (general = T4-T7, T9, T10); revised 2026-12-06
+    col = [S[0] if a else S[2] if c == "T8" else S[1] for a, c in zip(d.agent_specific, d.category)]
     ax.barh(y, d.pct, color=col, height=0.62, edgecolor="white", linewidth=1)
     ax.errorbar(d.pct, y, xerr=[d.pct - d.ci_low, d.ci_high - d.pct], fmt="none", ecolor=INK2, elinewidth=0.6, capsize=1.2)
     for yi, v, h in zip(y, d.pct, d.ci_high):
@@ -84,8 +85,9 @@ def fig_category_prevalence():
     ax.set_xlabel("% of skills (primary population)")
     ax.set_xlim(0, d.ci_high.max() * 1.22)
     style(ax)
-    ax.legend(handles=[Patch(color=S[0], label="Agent-specific (T1-T3)"), Patch(color=S[1], label="General")],
-              frameon=False, fontsize=6.2, ncol=2, loc="upper center", bbox_to_anchor=(0.25, -0.2))
+    ax.legend(handles=[Patch(color=S[0], label="Agent-specific (T1-T3)"), Patch(color=S[1], label="General"),
+                       Patch(color=S[2], label="Chains (T8)")],
+              frameon=False, fontsize=6.0, ncol=3, loc="upper center", bbox_to_anchor=(0.25, -0.2), handlelength=1)
     save(fig, "fig_category_prevalence_full", d)
 
 
@@ -131,7 +133,7 @@ def fig_strata():
     d = T("by_stratum")
     d = d.set_index("bin").reindex(["scripts", "supporting_no_scripts", "skill_md_only"]).reset_index()
     ms = [("any_pct", "Any reviewable"), ("agent_specific_pct", "Agent-specific"), ("general_pct", "General"),
-          ("chain_pct", "Cross-file chain")]
+          ("chain_pct", "Any chain")]  # by_stratum.chain_pct counts any chain, not only cross-file (revised 2026-12-06)
     fig, ax = plt.subplots(figsize=(W1, 2.1))
     h = 0.2
     for j, (col, name) in enumerate(ms):
