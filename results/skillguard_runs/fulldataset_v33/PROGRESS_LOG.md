@@ -34,6 +34,8 @@ not applied to code or artifacts. The detection logic was not modified; `run_sca
 10. Keyword sizing of exploratory patterns (`exploratory/probe_prevalence.py`); discovery log, case studies, proposed rules, sample-vs-full, sensitivity, reports.
 11. (2026-12-06) Paper pipeline (`../paper/`): verification of all saved statistics (80 checks ok, 16 documented discrepancies, 0 unexplained), 1,530 LaTeX macros, 12 tables using `\toolname`, Overleaf export with the 14 figures. Run timing extracted to `validation/run_performance.json` (`extract_run_performance.py`; the 746 s benchmark wall is transcribed from step 4). Corrections, each noted in place: RQ2 SKILL.md-only vs full-folder rows (mixed Cisco configurations and next1000 subsets) in PAPER_RESULTS_FULL_BY_RQ.md, REPORT_fulldataset.md and `fig_skillmd_vs_full_folder`; the sensitivity range sentence; half-up figure labels; timestamp-free figure PDFs; `figures_full.py` now fails on a figure error.
 
+12. (2026-12-06) Figure refinement: six manuscript figures drawn from the verified macro registry (`../paper/generate_figures.py`), every printed label equal to a macro and listed in `figure_data/`; new `fig_headline_populations` (13k sample, primary population, all non-corpus). `build_paper_package.py` now regenerates macros, tables and manuscript figures in one command and exports the 14-figure collection separately under `supplementary/`. Fixed two supplementary labels (T8 colour in `fig_category_prevalence_full`, "Any chain" in `fig_prevalence_by_composition_full`). No scan rerun; analyzer unchanged.
+
 ## How to resume
 
 ```bash

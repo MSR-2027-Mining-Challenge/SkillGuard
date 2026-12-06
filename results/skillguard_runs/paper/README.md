@@ -9,8 +9,8 @@ typed by hand, and no scan, Cisco or MalSkills run is repeated.
 ## One command
 
 ```bash
-.venv/bin/python -I results/skillguard_runs/paper/build_paper_package.py            # verify, macros, tables, figures
-.venv/bin/python -I results/skillguard_runs/paper/build_paper_package.py --regenerate-figures   # also redraw figures
+.venv/bin/python -I results/skillguard_runs/paper/build_paper_package.py            # verify, macros, tables, manuscript figures
+.venv/bin/python -I results/skillguard_runs/paper/build_paper_package.py --regenerate-figures   # also redraw the supplementary collection
 .venv/bin/python -m unittest tests.test_paper_results -v                             # validation tests
 ```
 
@@ -27,7 +27,8 @@ Output: [`overleaf_export/`](overleaf_export/). Upload instructions, macro conve
 | `verify_stats.py` | consistency checks of the saved statistics (arithmetic, intervals, denominators, partitions, tables vs JSON, per-population files vs their experiments, numbers quoted in the reports) and the documented discrepancies; writes `VERIFICATION_REPORT.md` and `verification.json` |
 | `generate_macros.py` | writes `results_macros.tex`, `macros.json`, `macros.csv` and `MACRO_REFERENCE.md` |
 | `generate_tables.py` | writes 12 LaTeX tables; cells reference the macros, tool names use `\toolname` |
-| `build_paper_package.py` | runs everything in order, copies the 14 candidate figures (PDF and PNG preview), writes `MANIFEST.json` |
+| `generate_figures.py` | draws the 6 selected manuscript figures from the macro registry; every printed label is a macro's formatted value; writes PDF, PNG preview and `figure_data/<figure>.csv` (macro, raw value, label per plotted value). The analyzer's printed name is `TOOL_LABEL` |
+| `build_paper_package.py` | runs everything in order: verify, macros, tables, manuscript figures (`figures/`, `previews/`, `figure_data/`), then copies the 14-figure exploratory and supplementary collection separately into `supplementary/`; writes `MANIFEST.json` |
 | `VERIFICATION_REPORT.md` | result of the last verification: checks, documented discrepancies and corrections |
 | `overleaf_export/` | the package for Overleaf (generated, except `INTEGRATION_GUIDE.md`) |
 | `../../../tests/test_paper_results.py` | unit and end-to-end tests |
@@ -57,7 +58,10 @@ The sha256 of every input file is written into `results_macros.tex` and `macros.
   its prefix.
 - **Deterministic:** no timestamps (inputs are identified by hash); two builds are byte-identical (tested). Figure PDFs
   carry no creation date.
-- **Export is current:** a test rebuilds into a temporary folder and compares with the committed `overleaf_export/`.
+- **Export is current:** a test rebuilds into a temporary folder and compares with the committed `overleaf_export/`
+  (macros, tables and manuscript figures).
+- **Figures agree with the text:** a test checks every printed figure label against its macro, and that the manuscript
+  folders hold exactly the selected figures while `supplementary/` holds the complete 14-figure collection.
 - **Raw values kept:** each `.tex` line ends with the unrounded value and its source; `macros.json` and `macros.csv`
   hold raw value, formatted value, meaning, denominator, population, weighting and source.
 
