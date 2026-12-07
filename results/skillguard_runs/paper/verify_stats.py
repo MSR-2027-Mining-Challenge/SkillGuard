@@ -190,6 +190,21 @@ def tables_vs_stats(V: Verifier, st: dict, S: Sources) -> None:
 
 
 # ------------------------------------------------------------------------------------------------ F
+def heldout_recall(V: Verifier, S: Sources) -> None:
+    """The per-behavior recall table reproduces summary.json, and the family grouping adds up (macro_specs)."""
+    import macro_specs
+    try:
+        rf = macro_specs.recall_families(S)
+    except Exception as e:  # noqa: BLE001 - reported as a failed check
+        V.add("F", "held-out recall by family", False, f"{type(e).__name__}: {e}")
+        return
+    c = rf["counts"]["All"]
+    V.add("F", "held-out recall by family", True,
+          f"recall_audit.csv reproduces summary.json recall_by_category and recall_audit for all five tools; family "
+          f"rows add up to {c['n']} behaviors, analyzer {c['SkillFathom']}, Cisco {c['Cisco']}, MalSkills "
+          f"{c['MalSkills']}, any of the three {c['any']}; unmapped categories: {', '.join(rf['unmapped'])}")
+
+
 def population_stats(V: Verifier, st: dict, S: Sources) -> None:
     ps = S.stats(POP).records
     bad = []
@@ -447,6 +462,10 @@ def known(V: Verifier, st: dict, S: Sources) -> None:
     V.note("K17 corrected: supplementary figure labels", "fig_category_prevalence_full coloured T8 like a general "
            "category without a legend entry; fig_prevalence_by_composition_full called chain_pct (any chain, "
            "single-file chains included) 'Cross-file chain'. Both relabelled on 2026-12-06; values unchanged.")
+    V.note("K18 corrected: any-tool recall", "summary.json recall_audit.any_tool (19 of 73) counts behaviors found by "
+           "any of five tools, including prototypes V3.1 and V3.2. PAPER_RESULTS.md quoted it next to the three final "
+           "tools; the three final tools together locate 18 (\\HeldoutRecallFinalAnyFound, recomputed from "
+           "recall_audit.csv). PAPER_RESULTS.md corrected and REPORT_heldout.md annotated on 2026-12-06.")
     V.note("K13 counts stored with value", "findings.*, chains.total and runtime records store a count as numerator and "
            "the statistic in 'value'; their numerator/denominator is not a proportion.")
 
@@ -461,6 +480,7 @@ def run() -> Verifier:
     partitions(V, st, S)
     tables_vs_stats(V, st, S)
     population_stats(V, st, S)
+    heldout_recall(V, S)
     report_claims(V, st, S)
     known(V, st, S)
     V.inputs = S.used

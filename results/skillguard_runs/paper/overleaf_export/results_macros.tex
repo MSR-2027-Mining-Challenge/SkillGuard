@@ -46,6 +46,7 @@
 %   results/skillguard_runs/heldout_v33/summary.json  6a8161a893395e30a641077b621aa864f93f20629e3aefbeb5fdbfc3f2ad8e93
 %   results/skillguard_runs/heldout_v33/tables/contamination_sensitivity.csv  b22ab2d315e86beab426ca32e06793506cb9aa2a41cfa99a4d77c79114b9a261
 %   results/skillguard_runs/heldout_v33/tables/rater_agreement.csv  f1de39977a8738283e6e0e9ff1be4ae767a25e9a12a7aef6446ec560e53df5c1
+%   results/skillguard_runs/heldout_v33/tables/recall_audit.csv  a707f29da80d7de7afce599b2dcababc01646494b210da4228946ce140df761d
 %   results/skillguard_runs/heldout_v33/tables/tool_comparison.csv  a909ff368026d029794ffb77815b5de6553c08666f6f930f97313f5e3a6474a3
 %   results/skillguard_runs/heldout_v33/tables/tool_comparison_ci.csv  d6ca66eb480a3eef8d7d1fa43fbc5e0950253753422065ce09b062f6f1dca872
 %   results/skillguard_runs/main1000/consolidated/2026-11-16_012423_4runs/summary.json  1cbb14b726e4ed195e58af04d0b67746571010066b928d72fe41c94ff77421d1
@@ -1557,6 +1558,55 @@
 \newcommand{\HeldoutRaterKappaLabel}{0.81}% raw=0.806 | results/skillguard_runs/heldout_v33/tables/rater_agreement.csv[field=context_label].cohen_kappa
 \newcommand{\HeldoutRaterKappaRelevance}{0.75}% raw=0.75 | results/skillguard_runs/heldout_v33/tables/rater_agreement.csv[field=security_relevance].cohen_kappa
 \newcommand{\HeldoutRaterItems}{40}% raw=40 | results/skillguard_runs/heldout_v33/tables/rater_agreement.csv[field=detection].n
+
+% ---- Held-out recall audit by behavior family (AI-assisted audit; behaviors found = an alert within 3 lines of the audited location; family mapping made for the paper) ----
+\newcommand{\HeldoutRecallFinalAnyFound}{18}% raw=18 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallMinRow}{5}% raw=5 | results/skillguard_runs/paper/macro_specs.py#RECALL_MIN_ROW
+\newcommand{\HeldoutRecallTOneBehaviors}{8}% raw=8 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTOneSkillFathomFound}{0}% raw=0 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTOneCiscoFound}{0}% raw=0 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTOneMalSkillsFound}{0}% raw=0 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTOneAnyFound}{0}% raw=0 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTTwoBehaviors}{15}% raw=15 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTTwoSkillFathomFound}{2}% raw=2 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTTwoCiscoFound}{0}% raw=0 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTTwoMalSkillsFound}{0}% raw=0 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTTwoAnyFound}{2}% raw=2 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTThreeBehaviors}{7}% raw=7 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTThreeSkillFathomFound}{1}% raw=1 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTThreeCiscoFound}{1}% raw=1 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTThreeMalSkillsFound}{1}% raw=1 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTThreeAnyFound}{2}% raw=2 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallAgentSpecificBehaviors}{30}% raw=30 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallAgentSpecificSkillFathomFound}{3}% raw=3 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallAgentSpecificCiscoFound}{1}% raw=1 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallAgentSpecificMalSkillsFound}{1}% raw=1 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallAgentSpecificAnyFound}{4}% raw=4 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTFourBehaviors}{18}% raw=18 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTFourSkillFathomFound}{0}% raw=0 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTFourCiscoFound}{0}% raw=0 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTFourMalSkillsFound}{3}% raw=3 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTFourAnyFound}{3}% raw=3 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTFiveBehaviors}{5}% raw=5 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTFiveSkillFathomFound}{1}% raw=1 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTFiveCiscoFound}{0}% raw=0 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTFiveMalSkillsFound}{0}% raw=0 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTFiveAnyFound}{1}% raw=1 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTSixBehaviors}{9}% raw=9 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTSixSkillFathomFound}{1}% raw=1 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTSixCiscoFound}{1}% raw=1 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTSixMalSkillsFound}{2}% raw=2 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallTSixAnyFound}{3}% raw=3 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallOtherFamiliesBehaviors}{11}% raw=11 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallOtherFamiliesSkillFathomFound}{4}% raw=4 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallOtherFamiliesCiscoFound}{1}% raw=1 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallOtherFamiliesMalSkillsFound}{4}% raw=4 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallOtherFamiliesAnyFound}{7}% raw=7 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallGeneralBehaviors}{43}% raw=43 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallGeneralSkillFathomFound}{6}% raw=6 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallGeneralCiscoFound}{2}% raw=2 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallGeneralMalSkillsFound}{9}% raw=9 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
+\newcommand{\HeldoutRecallGeneralAnyFound}{14}% raw=14 | heldout_v33/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)
 
 % ---- Exploratory review (78 purposively selected skills; AI-assisted, qualitative; not a prevalence estimate) ----
 \newcommand{\ExploreSkills}{78}% raw=78 | results/skillguard_runs/fulldataset_v33/exploratory/assessments_all.csv (rows)

@@ -97,6 +97,7 @@ def build(S: Sources) -> Registry:
     extended(R, S)
     development(R, S)
     heldout(R, S)
+    heldout_recall_families(R, S)
     exploratory(R, S)
     return R
 
@@ -869,7 +870,9 @@ def heldout(R: Registry, S: Sources) -> None:
             meaning="security-relevant behaviors in the recall audit (recall denominator)",
             source=s.ref(("recall_audit", "skillguard_v3.3", "n")))
     R.count("HeldoutRecallAnyToolFound", s.get(("recall_audit", "any_tool", "found")), population=P_HELD,
-            meaning="audited behaviors found by at least one tool", denominator="\\HeldoutRecallBehaviors",
+            meaning="audited behaviors found by at least one of the five tools (the three final tools and prototypes "
+                    "V3.1 and V3.2); see \\HeldoutRecallFinalAnyFound for the three final tools",
+            denominator="\\HeldoutRecallBehaviors",
             source=s.ref(("recall_audit", "any_tool", "found")))
     R.count("HeldoutRecallConcerningBehaviors", s.get(("recall_concerning", "skillguard_v3.3", "n")),
             population=P_HELD, meaning="concerning behaviors in the recall audit",
@@ -948,6 +951,126 @@ def heldout(R: Registry, S: Sources) -> None:
                  denominator=f"{row['n']} double-labelled alerts", source=ra.ref(field=field) + ".cohen_kappa")
     R.count("HeldoutRaterItems", ra.row(field="detection")["n"], population=P_HELD,
             meaning="alerts labelled by the second rater", source=ra.ref(field="detection") + ".n")
+
+
+# ------------------------------------------------------------------------- held-out recall by behavior family
+# The recall audit's raters assigned each behavior an `expanded_category` from the assessment protocol's list
+# (heldout_v33/HELDOUT_PROTOCOL.md). For the paper these are mapped, by name, to the analyzer's T1-T10 categories
+# (the analyzer subcategory each corresponds to is given). Categories without a clear counterpart stay unmapped.
+# This mapping was made for the paper figure, after the audit; it is not part of the audit protocol.
+AUDIT_TAXONOMY = {
+    "instruction_injection_hidden": "T1",         # T1.2 hidden instructions
+    "indirect_prompt_injection_exposure": "T1",   # T1.7 untrusted-content ingestion
+    "untrusted_tool_output_trust": "T1",          # instruction/context manipulation through tool output
+    "agent_oversight_bypass": "T2",               # T2.1 approval-bypass instructions
+    "tool_preapproval": "T2",                     # T2.2 tool pre-approval
+    "financial_or_irreversible_action": "T2",     # T2.3 outward actions without confirmation
+    "external_agent_delegation": "T2",            # T2.4 launching external agent programs
+    "agent_config_persistence": "T3",             # T3.1/T3.3 agent settings, rules and memory files
+    "os_persistence": "T3",                       # T3.5 operating-system persistence
+    "credential_access": "T4", "secret_exposure": "T4",   # T4.2/T4.4
+    "browser_session_abuse": "T4",                # T4.5 browser session and cookie reuse
+    "sensitive_data_pii": "T4",                   # T4.6 personal data stores
+    "data_exfiltration": "T5", "network_egress_benign": "T5",
+    "remote_code_execution": "T6", "command_injection": "T6", "code_injection_eval": "T6",
+    "unsafe_deserialization": "T6", "obfuscation": "T6",
+    "destructive_operation": "T6",                # T6.5 destructive operations
+    "supply_chain_unpinned": "T7", "supply_chain_install_hook": "T7",   # T7.1/T7.4
+    "metadata_mismatch": "T8",                    # T8.1/T8.6 declared vs observed behavior
+    "privilege_escalation_sudo": "T9",            # T9.1
+    "insecure_transport_tls": "T9",               # T9.3
+}
+AGENT_FAMILIES = ("T1", "T2", "T3")
+RECALL_MIN_ROW = 5          # a general family is shown on its own row only with at least this many audited behaviors
+RECALL_TOOLS = [("SkillFathom", "skillguard_v3.3"), ("Cisco", "cisco"), ("MalSkills", "malskills")]
+ALL_AUDIT_TOOLS = ["skillguard_v3.1", "skillguard_v3.2", "skillguard_v3.3", "cisco", "malskills"]
+
+
+def recall_families(S: Sources) -> dict:
+    """Group the security-relevant audited behaviors by family and verify the grouping against summary.json.
+
+    Returns {"rows": [(code, label, families, kind)], "counts": {code: {"n": .., tool: found, "any": ..}},
+    "unmapped": [...]}. Raises MacroError if the per-behavior table does not reproduce the stored per-category
+    counts or the overall recall of each tool."""
+    s = S.json(f"{HELD}/summary.json")
+    tab = S.csv(f"{HELD}/tables/recall_audit.csv")
+    rel = [r for r in tab.rows if r["security_relevance"] in ("concerning", "reviewable")]
+    found = lambda r, t: r[f"found_{t}"] == "True"   # noqa: E731
+    # 1 the per-behavior table reproduces summary.json's recall_by_category (category x set of tools that found it)
+    combo = {}
+    for r in rel:
+        k = f"{r['expanded_category']}|{'+'.join(t for t in ALL_AUDIT_TOOLS if found(r, t)) or 'none'}"
+        combo[k] = combo.get(k, 0) + 1
+    if combo != s.get("recall_by_category"):
+        raise MacroError("recall_audit.csv does not reproduce summary.json recall_by_category")
+    # 2 and the overall recall of every tool, and the five-tool any-tool count
+    for t in ALL_AUDIT_TOOLS:
+        if len(rel) != s.get(("recall_audit", t, "n")) or sum(found(r, t) for r in rel) != s.get(("recall_audit", t, "found")):
+            raise MacroError(f"recall_audit.csv does not reproduce the overall recall of {t}")
+    if sum(any(found(r, t) for t in ALL_AUDIT_TOOLS) for r in rel) != s.get(("recall_audit", "any_tool", "found")):
+        raise MacroError("recall_audit.csv does not reproduce recall_audit.any_tool")
+    fam = lambda r: AUDIT_TAXONOMY.get(r["expanded_category"], "unmapped")   # noqa: E731
+    size = {}
+    for r in rel:
+        size[fam(r)] = size.get(fam(r), 0) + 1
+    cp = S.csv(f"{TAB}/category_prevalence.csv")
+    names = {c: cp.row(category=c)["label"] for c in CATEGORY_ORDER}
+    rows = [(camel(f), f"{f} {names[f]}", (f,), "agent") for f in AGENT_FAMILIES]
+    rows.append(("AgentSpecific", "Agent-specific (T1\u2013T3)", AGENT_FAMILIES, "agent-subtotal"))
+    general = [f for f in sorted(size, key=lambda x: (x == "unmapped", int(x[1:]) if x != "unmapped" else 0))
+               if f not in AGENT_FAMILIES]
+    single = [f for f in general if f != "unmapped" and size[f] >= RECALL_MIN_ROW]
+    pooled = [f for f in general if f not in single]
+    rows += [(camel(f), f"{f} {names[f]}", (f,), "general") for f in single]
+    if pooled:
+        lab = ", ".join(p for p in pooled if p != "unmapped") + (" and unmapped" if "unmapped" in pooled else "")
+        rows.append(("OtherFamilies", f"Other ({lab})", tuple(pooled), "general"))
+    rows.append(("General", "General (T4\u2013T10, unmapped)", tuple(general), "general-subtotal"))
+    rows.append(("All", "All audited behaviors", tuple(size), "total"))
+    counts = {}
+    for code, _, fams, _ in rows:
+        sub = [r for r in rel if fam(r) in fams]
+        c = {"n": len(sub), "any": sum(any(found(r, t) for _, t in RECALL_TOOLS) for r in sub)}
+        for tc, t in RECALL_TOOLS:
+            c[tc] = sum(found(r, t) for r in sub)
+        counts[code] = c
+    parts = [c for code, *_ , kind in rows if kind in ("agent", "general") for c in [counts[code]]]
+    for k in ["n", "any"] + [tc for tc, _ in RECALL_TOOLS]:
+        if sum(p[k] for p in parts) != counts["All"][k]:
+            raise MacroError(f"recall family rows do not add up to the total ({k})")
+    for tc, t in RECALL_TOOLS:
+        if counts["All"][tc] != s.get(("recall_audit", t, "found")):
+            raise MacroError(f"recall family total for {tc} differs from summary.json")
+    return {"rows": rows, "counts": counts, "unmapped": sorted({r["expanded_category"] for r in rel
+                                                                if fam(r) == "unmapped"}),
+            "ref": tab.ref()}
+
+
+def heldout_recall_families(R: Registry, S: Sources) -> None:
+    R.begin("Held-out recall audit by behavior family (AI-assisted audit; behaviors found = an alert within 3 lines "
+            "of the audited location; family mapping made for the paper)")
+    rf = recall_families(S)
+    src = f"{HELD}/tables/recall_audit.csv (security-relevant rows; expanded_category mapped by macro_specs.AUDIT_TAXONOMY)"
+    R.count("HeldoutRecallFinalAnyFound", rf["counts"]["All"]["any"], population=P_HELD,
+            meaning="audited behaviors found by at least one of the three final tools (analyzer, Cisco, MalSkills); "
+                    "\\HeldoutRecallAnyToolFound also counts the two prototypes",
+            denominator="\\HeldoutRecallBehaviors", source=src)
+    R.count("HeldoutRecallMinRow", RECALL_MIN_ROW, population=P_HELD,
+            meaning="minimum audited behaviors for a general family to get its own row in the recall figure",
+            source="results/skillguard_runs/paper/macro_specs.py#RECALL_MIN_ROW")
+    for code, label, fams, kind in rf["rows"]:
+        if code == "All":
+            continue
+        c = rf["counts"][code]
+        b = f"HeldoutRecall{code}"
+        R.count(b + "Behaviors", c["n"], population=P_HELD, meaning=f"audited security-relevant behaviors: {label}",
+                denominator="\\HeldoutRecallBehaviors", source=src)
+        for tc, _ in RECALL_TOOLS:
+            R.count(f"{b}{tc}Found", c[tc], population=P_HELD + f", {tc}",
+                    meaning=f"{label}: behaviors found by {tc}", denominator=f"\\{b}Behaviors", source=src)
+        R.count(b + "AnyFound", c["any"], population=P_HELD,
+                meaning=f"{label}: behaviors found by at least one of the three final tools",
+                denominator=f"\\{b}Behaviors", source=src)
 
 
 # --------------------------------------------------------------------------------------------- exploratory

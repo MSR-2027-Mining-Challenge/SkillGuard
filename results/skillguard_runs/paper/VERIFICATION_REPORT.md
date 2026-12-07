@@ -2,7 +2,7 @@
 
 Produced by `results/skillguard_runs/paper/verify_stats.py`. Each check re-derives a statistic from the saved results. Status: **ok**; **documented** (a real discrepancy, explained here and handled explicitly by the macros; no saved result was changed); **error** (unexplained; the build stops).
 
-Summary: 80 ok, 17 documented, 0 error.
+Summary: 81 ok, 18 documented, 0 error.
 
 ## A. Arithmetic (pct = 100 x numerator / denominator)
 
@@ -73,6 +73,7 @@ Summary: 80 ok, 17 documented, 0 error.
 | full run contains the 13k reproduction exactly | ok | 13000 matched, 0 differing |
 | run_performance ok/errors = stats.json | ok | run_performance ok=1877979 errors=2 |
 | run_performance scan seconds = stats.json runtime | ok | 35.90 ms vs 35.90 ms |
+| held-out recall by family | ok | recall_audit.csv reproduces summary.json recall_by_category and recall_audit for all five tools; family rows add up to 73 behaviors, analyzer 9, Cisco 3, MalSkills 10, any of the three 18; unmapped categories: filesystem_benign, resource_abuse |
 
 ## G. Numbers quoted in the reports
 
@@ -139,4 +140,5 @@ Summary: 80 ok, 17 documented, 0 error.
 | K15 corrected: SKILL.md-only vs full-folder contrast | documented | The RQ2 tables (PAPER_RESULTS_FULL_BY_RQ.md, REPORT_fulldataset.md) and fig_skillmd_vs_full_folder paired main1000 SKILL.md-only/default (1.7%) with full-folder/behavioral (9.6%), and for next1000 mixed the corpus-excluded (1.9%) and all-usable (8.1%) subsets; the figure also had the main1000 values typed in. Corrected on 2026-12-06 with notes: one configuration per main1000 row, corpus-excluded next1000 subset, values read from the tables. |
 | K16 corrected: figure label rounding | documented | figures_full.py printed labels with Python's binary rounding; three labels were one unit lower than the half-up macros (0.73 vs 0.74, 0.35 vs 0.36). Labels now round half up; PDFs carry no timestamp; the script fails on a figure error instead of printing and exiting 0. |
 | K17 corrected: supplementary figure labels | documented | fig_category_prevalence_full coloured T8 like a general category without a legend entry; fig_prevalence_by_composition_full called chain_pct (any chain, single-file chains included) 'Cross-file chain'. Both relabelled on 2026-12-06; values unchanged. |
+| K18 corrected: any-tool recall | documented | summary.json recall_audit.any_tool (19 of 73) counts behaviors found by any of five tools, including prototypes V3.1 and V3.2. PAPER_RESULTS.md quoted it next to the three final tools; the three final tools together locate 18 (\HeldoutRecallFinalAnyFound, recomputed from recall_audit.csv). PAPER_RESULTS.md corrected and REPORT_heldout.md annotated on 2026-12-06. |
 | K13 counts stored with value | documented | findings.*, chains.total and runtime records store a count as numerator and the statistic in 'value'; their numerator/denominator is not a proportion. |

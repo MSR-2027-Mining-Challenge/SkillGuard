@@ -1,7 +1,7 @@
 {
  "counts": {
-  "ok": 80,
-  "documented": 17,
+  "ok": 81,
+  "documented": 18,
   "error": 0
  },
  "inputs": {
@@ -33,6 +33,7 @@
   "results/skillguard_runs/fulldataset_v33/validation/sample_reproduction.json": "a13434b47e6c3f21e50e636a5ba74978b4ef3731a7a5e6c9db0983e60281c10d",
   "results/skillguard_runs/fullsample_v33/stats.json": "2393b8c6a99006355415a39a764efed2d6cf7dc083eab5294f5358f76790dd2f",
   "results/skillguard_runs/heldout_v33/summary.json": "6a8161a893395e30a641077b621aa864f93f20629e3aefbeb5fdbfc3f2ad8e93",
+  "results/skillguard_runs/heldout_v33/tables/recall_audit.csv": "a707f29da80d7de7afce599b2dcababc01646494b210da4228946ce140df761d",
   "results/skillguard_runs/heldout_v33/tables/tool_comparison.csv": "a909ff368026d029794ffb77815b5de6553c08666f6f930f97313f5e3a6474a3",
   "results/skillguard_runs/heldout_v33/tables/tool_comparison.tex": "7d12517c83b79410b3887065c16e3a8bd523932d364034455d8d7df9b1444d87",
   "results/skillguard_runs/heldout_v33/tables/tool_comparison_ci.csv": "d6ca66eb480a3eef8d7d1fa43fbc5e0950253753422065ce09b062f6f1dca872",
@@ -279,6 +280,12 @@
    "id": "run_performance scan seconds = stats.json runtime",
    "status": "ok",
    "detail": "35.90 ms vs 35.90 ms"
+  },
+  {
+   "group": "F",
+   "id": "held-out recall by family",
+   "status": "ok",
+   "detail": "recall_audit.csv reproduces summary.json recall_by_category and recall_audit for all five tools; family rows add up to 73 behaviors, analyzer 9, Cisco 3, MalSkills 10, any of the three 18; unmapped categories: filesystem_benign, resource_abuse"
   },
   {
    "group": "G",
@@ -615,6 +622,12 @@
    "id": "K17 corrected: supplementary figure labels",
    "status": "documented",
    "detail": "fig_category_prevalence_full coloured T8 like a general category without a legend entry; fig_prevalence_by_composition_full called chain_pct (any chain, single-file chains included) 'Cross-file chain'. Both relabelled on 2026-12-06; values unchanged."
+  },
+  {
+   "group": "K",
+   "id": "K18 corrected: any-tool recall",
+   "status": "documented",
+   "detail": "summary.json recall_audit.any_tool (19 of 73) counts behaviors found by any of five tools, including prototypes V3.1 and V3.2. PAPER_RESULTS.md quoted it next to the three final tools; the three final tools together locate 18 (\\HeldoutRecallFinalAnyFound, recomputed from recall_audit.csv). PAPER_RESULTS.md corrected and REPORT_heldout.md annotated on 2026-12-06."
   },
   {
    "group": "K",

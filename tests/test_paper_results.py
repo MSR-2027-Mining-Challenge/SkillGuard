@@ -9,8 +9,9 @@ Run from the repository root:
 * MissingInputTests: removing a statistic from a temporary copy of the inputs makes generation fail loudly.
 * GeneratedOutputTests: the generated .tex, tables and manuscript figures are well formed, deterministic, match the
   committed export, keep populations apart, and tables use only defined macros and \\toolname.
-* FigureTests: every printed figure value equals its macro's formatted value, and the manuscript figures are kept
-  apart from the supplementary collection in the export.
+* FigureTests: every printed figure value equals its macro's formatted value, the manuscript figures carry the file
+  names the Overleaf project expects, they are kept apart from the supplementary collection, and the held-out recall
+  family counts reproduce the stored overall recall.
 Nothing outside temporary folders is written.
 """
 
@@ -186,6 +187,22 @@ class MissingInputTests(unittest.TestCase):
             self.build_from(runs)
 
 
+    def test_tampered_recall_table_raises(self):
+        runs = self.copy_tree()
+        p = runs / "heldout_v33/tables/recall_audit.csv"
+        with p.open(newline="", encoding="utf-8") as h:
+            rows = list(csv.DictReader(h))
+        i = next(k for k, r in enumerate(rows) if r["security_relevance"] in ("concerning", "reviewable")
+                 and r["found_cisco"] == "False")
+        rows[i]["found_cisco"] = "True"
+        with p.open("w", newline="", encoding="utf-8") as h:
+            w = csv.DictWriter(h, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        with self.assertRaisesRegex(MacroError, "recall"):
+            self.build_from(runs)
+
+
 class GeneratedOutputTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -303,11 +320,39 @@ class GeneratedOutputTests(unittest.TestCase):
         for n in self.figures:
             for sub, ext in build_paper_package.MANUSCRIPT_DIRS.items():
                 self.assertTrue((self.out1 / sub / f"{n}{ext}").is_file(), f"missing {sub}/{n}{ext}")
+        for n in generate_figures.OPTIONAL:
+            for sub, ext in build_paper_package.MANUSCRIPT_DIRS.items():
+                self.assertTrue((self.out1 / generate_figures.SUPPLEMENTARY_DIR / sub / f"{n}{ext}").is_file(), n)
+                self.assertFalse((self.out1 / sub / f"{n}{ext}").exists(), f"optional {n} in the manuscript set")
+
+    def test_overleaf_file_names(self):
+        # fixed by the Overleaf project; changing them breaks \includegraphics there
+        self.assertEqual(generate_figures.MANUSCRIPT, [
+            "fig_category_prevalence_full", "fig_agent_behavior_prevalence", "fig_evidence_location_full",
+            "fig_scanner_detection_gap", "fig_prevalence_by_composition_full", "fig_skillmd_vs_full_folder"])
+
+    def test_recall_families_reproduce_overall_recall(self):
+        s = json.loads((ROOT / "results/skillguard_runs/heldout_v33/summary.json").read_text())
+        rf = macro_specs.recall_families(Sources())
+        total = rf["counts"]["All"]
+        self.assertEqual(total["n"], s["recall_audit"]["skillguard_v3.3"]["n"])
+        for code, key in macro_specs.RECALL_TOOLS:
+            self.assertEqual(total[code], s["recall_audit"][key]["found"], code)
+        self.assertLessEqual(total["any"], s["recall_audit"]["any_tool"]["found"])
+        rows = {code: kind for code, _, _, kind in rf["rows"]}
+        parts = [c for c, k in rows.items() if k in ("agent", "general")]
+        self.assertEqual(sum(rf["counts"][c]["n"] for c in parts), total["n"])
+        for c in parts:   # agent-specific families always on their own row; pooled general rows only when small
+            if rows[c] == "general" and c != "OtherFamilies":
+                self.assertGreaterEqual(rf["counts"][c]["n"], macro_specs.RECALL_MIN_ROW)
+        self.assertEqual([c for c, k in rows.items() if k == "agent"], ["TOne", "TTwo", "TThree"])
 
     def test_figure_labels_equal_macros(self):
         rows = {m.name: m for m in self.reg.macros}
-        for n in self.figures:
-            with open(self.out1 / "figure_data" / f"{n}.csv", newline="", encoding="utf-8") as f:
+        sup = generate_figures.SUPPLEMENTARY_DIR
+        for n in self.figures + [f"{sup}/{o}" for o in generate_figures.OPTIONAL]:
+            d, _, base = n.rpartition("/")
+            with open(self.out1 / d / "figure_data" / f"{base}.csv", newline="", encoding="utf-8") as f:
                 data = list(csv.DictReader(f))
             self.assertTrue(data, n)
             for r in data:
@@ -339,13 +384,19 @@ class FigureExportTests(unittest.TestCase):
             self.assertEqual(self.stems(sub), sorted(generate_figures.MANUSCRIPT), sub)
 
     def test_supplementary_collection_complete_and_separate(self):
-        names = sorted(build_paper_package.candidate_figures())
+        collection = build_paper_package.supplementary_collection()
+        expected = sorted(collection + generate_figures.OPTIONAL)
+        sup = build_paper_package.SUPPLEMENTARY
         for sub in ("figures", "previews"):
-            self.assertEqual(self.stems(f"{build_paper_package.SUPPLEMENTARY}/{sub}"), names)
-        self.assertEqual(set(names) & set(generate_figures.MANUSCRIPT), set())
+            self.assertEqual(self.stems(f"{sup}/{sub}"), expected)
+        self.assertEqual(self.stems(f"{sup}/figure_data"), sorted(generate_figures.OPTIONAL))
+        # every candidate is exported once: in supplementary/, or replaced by the refined manuscript figure of that name
+        for n in build_paper_package.candidate_figures():
+            self.assertTrue((n in collection) != (n in generate_figures.MANUSCRIPT), n)
+        self.assertEqual(set(self.stems(f"{sup}/figures")) & set(self.stems("figures")), set())
 
     def test_supplementary_copies_match_sources(self):
-        for n in build_paper_package.candidate_figures():
+        for n in build_paper_package.supplementary_collection():
             for ext, sub in (("pdf", "figures"), ("png", "previews")):
                 self.assertEqual((EXPORT / build_paper_package.SUPPLEMENTARY / sub / f"{n}.{ext}").read_bytes(),
                                  (build_paper_package.FIG_SRC / f"{n}.{ext}").read_bytes(), n)

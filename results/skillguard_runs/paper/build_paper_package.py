@@ -6,10 +6,12 @@ Steps:
     (fulldataset_v33/figures_full.py, --regenerate-figures)
   3 generate results_macros.tex, macros.json/.csv and MACRO_REFERENCE.md (generate_macros.py)
   4 generate the LaTeX tables (generate_tables.py)
-  5 draw the selected manuscript figures from the same macro registry (generate_figures.py):
-    figures/ (PDF for Overleaf), previews/ (PNG), figure_data/ (plotted values with their macro names)
-  6 copy the complete exploratory and supplementary collection, kept apart from the manuscript set:
-    supplementary/figures/ (PDF) and supplementary/previews/ (PNG)
+  5 draw the six manuscript figures from the same macro registry (generate_figures.py), under the file names the
+    Overleaf project expects: figures/ (PDF), previews/ (PNG), figure_data/ (plotted values with their macro names);
+    the two optional figures go to supplementary/ in the same layout
+  6 copy the exploratory and supplementary collection (fulldataset_v33/figures) into supplementary/, kept apart from
+    the manuscript set. A collection figure whose file name is now a refined manuscript figure is not copied, so no
+    file name exists in two versions in the export (the original stays in fulldataset_v33/figures/)
   7 write MANIFEST.json with the sha256 of every exported file
 
 Usage (repository root):
@@ -38,7 +40,7 @@ import verify_stats  # noqa: E402
 FIG_SRC = RUNS / "fulldataset_v33/figures"
 FIG_GUIDE = RUNS / "fulldataset_v33/FIGURES.md"
 EXPECTED_FIGURES = 14
-SUPPLEMENTARY = "supplementary"
+SUPPLEMENTARY = generate_figures.SUPPLEMENTARY_DIR
 MANUSCRIPT_DIRS = {"figures": ".pdf", "previews": ".png", "figure_data": ".csv"}
 # Files in the export folder that are written by hand, not by this script (kept, hashed, never overwritten).
 STATIC = {"INTEGRATION_GUIDE.md"}
@@ -51,11 +53,16 @@ def candidate_figures() -> list[str]:
     return names
 
 
+def supplementary_collection() -> list[str]:
+    """Collection figures exported to supplementary/: all candidates except those replaced by a manuscript figure."""
+    return [n for n in candidate_figures() if n not in generate_figures.MANUSCRIPT]
+
+
 def copy_supplementary(out: Path) -> list[str]:
-    """Copy the full candidate collection into out/supplementary/, apart from the manuscript figures."""
-    names = candidate_figures()
+    """Copy the collection into out/supplementary/ and remove anything there that is neither copied nor optional."""
+    names = supplementary_collection()
     base = out / SUPPLEMENTARY
-    for sub in ("figures", "previews"):
+    for sub in MANUSCRIPT_DIRS:
         (base / sub).mkdir(parents=True, exist_ok=True)
     for n in names:
         for ext, sub in (("pdf", "figures"), ("png", "previews")):
@@ -63,11 +70,13 @@ def copy_supplementary(out: Path) -> list[str]:
             if not src.is_file():
                 raise SystemExit(f"missing figure {rel(src)}; run with --regenerate-figures")
             shutil.copyfile(src, base / sub / f"{n}.{ext}")
-    for sub in ("figures", "previews"):
+    keep = {"figures": set(names) | set(generate_figures.OPTIONAL), "previews": set(names) | set(generate_figures.OPTIONAL),
+            "figure_data": set(generate_figures.OPTIONAL)}
+    for sub, ext in MANUSCRIPT_DIRS.items():
         for p in (base / sub).iterdir():
-            if p.stem not in names:
+            if p.stem not in keep[sub] or p.suffix != ext:
                 p.unlink()
-    return names
+    return names + list(generate_figures.OPTIONAL)
 
 
 def remove_stale_manuscript(out: Path, names: list[str]) -> None:

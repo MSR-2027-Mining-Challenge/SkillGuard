@@ -5,16 +5,18 @@ no macro, from the committed table with the same formatting rules. Every printed
 string, so a figure can never disagree with the text. Each figure writes a data CSV listing, per plotted value, the
 macro name, raw value and printed label.
 
-Selected manuscript figures (FIGURES.md "Yes" set, refined, plus one new figure):
-  fig_categories            RQ1  categories T1-T10, 95% CIs; agent-specific / general / chains coloured separately
-  fig_evidence_location     RQ1  evidence location per category incl. T8 and an all-findings row
-  fig_composition           RQ3  flag and high-priority rates by package composition
-  fig_skillmd_vs_folder     RQ2  SKILL.md-only vs full-folder flag rates (same-configuration Cisco rows)
-  fig_heldout_comparison    RQ2  held-out alert correctness and relevance with CIs, recall as counts
-  fig_headline_populations  RQ1  new: headline rates in the 13k sample, the primary population and all non-corpus
-                                 skills (the two undecided headline candidates side by side)
-The complete exploratory and supplementary collection (14 figures from fulldataset_v33/figures_full.py) is exported
-separately by build_paper_package.py.
+Results figures, written to figures/ under the file names the Overleaf project uses:
+  fig_category_prevalence_full        RQ1  categories T1-T10, 95% CIs; agent-specific / general / T8 chains coloured
+  fig_agent_behavior_prevalence       RQ1  agent-specific behavior themes (themes whose capabilities are all T1-T3)
+  fig_evidence_location_full          RQ1  evidence location per category incl. T8 and an all-findings row
+  fig_scanner_detection_gap           RQ2  held-out recall audit: behaviors located per final tool and behavior family,
+                                           counts k/n (family grouping and checks in macro_specs.recall_families)
+  fig_prevalence_by_composition_full  RQ3  flag and high-priority rates by package composition
+  fig_skillmd_vs_full_folder          RQ3  coverage: Cisco SKILL.md-only vs full-folder scans; the analyzer's SKILL.md-only
+                                           value is an evidence-location estimate from one full-folder scan (open marker)
+Optional figures, written to supplementary/ (the paper uses the held-out table instead):
+  fig_heldout_comparison, fig_headline_populations
+The exploratory collection (fulldataset_v33/figures_full.py) is exported to supplementary/ by build_paper_package.py.
 
 Figures are images and cannot use \\toolname: the analyzer's display name is TOOL_LABEL below (one place to change).
 
@@ -40,8 +42,12 @@ from paperlib import HERE, MacroError, Registry, Sources, as_int, fmt_count, fmt
 
 TOOL_LABEL = "SkillFathom"          # display name of the analyzer in figures (\toolname in LaTeX)
 DEFAULT_OUT = HERE / "overleaf_export"
-MANUSCRIPT = ["fig_categories", "fig_evidence_location", "fig_composition", "fig_skillmd_vs_folder",
-              "fig_heldout_comparison", "fig_headline_populations"]
+# File names are fixed by the Overleaf project (figures/<name>.pdf); do not rename.
+MANUSCRIPT = ["fig_category_prevalence_full", "fig_agent_behavior_prevalence", "fig_evidence_location_full",
+              "fig_scanner_detection_gap", "fig_prevalence_by_composition_full", "fig_skillmd_vs_full_folder"]
+# Optional figures, exported with the supplementary collection (the paper uses the held-out table instead).
+OPTIONAL = ["fig_heldout_comparison", "fig_headline_populations"]
+SUPPLEMENTARY_DIR = "supplementary"
 
 # Validated categorical palette (fixed slot order) and inks, shared with fulldataset_v33/figures_full.py.
 PAL = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]
@@ -103,16 +109,16 @@ def save(fig, out: Path, name: str, V: Values) -> None:
 
 
 # ------------------------------------------------------------------------------------------------ figures
-def fig_categories(reg, S, out):
+def fig_categories(reg, S, out, name):
     V = Values(reg)
     rows = []
     for c in CATEGORY_ORDER:
         b = "FullPrimaryCat" + macro_specs.camel(c)
         pct, label = V.get(b + "Pct", f"{c} %")
         lo, hi = V.ci(b, c)
-        name, _ = V.get(b + "Label", f"{c} name")
+        cname, _ = V.get(b + "Label", f"{c} name")
         kind = "agent" if c in ("T1", "T2", "T3") else "chain" if c == "T8" else "general"
-        rows.append((c, name, pct, lo, hi, label, kind))
+        rows.append((c, cname, pct, lo, hi, label, kind))
     rows.sort(key=lambda r: -r[2])
     color = {"agent": PAL[0], "general": PAL[1], "chain": PAL[2]}
     fig, ax = plt.subplots(figsize=(W1, 2.45))
@@ -132,10 +138,10 @@ def fig_categories(reg, S, out):
     ax.legend(handles=[Patch(color=PAL[0], label="Agent-specific (T1–T3)"), Patch(color=PAL[1], label="General"),
                        Patch(color=PAL[2], label="Chains (T8)")], frameon=False, fontsize=6.0, ncol=3,
               loc="upper center", bbox_to_anchor=(0.3, -0.2), handlelength=1, columnspacing=1.0)
-    save(fig, out, "fig_categories", V)
+    save(fig, out, name, V)
 
 
-def fig_evidence_location(reg, S, out):
+def fig_evidence_location(reg, S, out, name):
     V = Values(reg)
     ev = S.csv(f"{macro_specs.TAB}/evidence_location_by_category.csv")
     locs = list(EVIDENCE_CODES)
@@ -179,10 +185,10 @@ def fig_evidence_location(reg, S, out):
               columnspacing=0.9)
     fig.text(0.0, -0.36, "* T8: locations of the member findings of chains", fontsize=5.2, color=INK2,
              transform=ax.transAxes)
-    save(fig, out, "fig_evidence_location", V)
+    save(fig, out, name, V)
 
 
-def fig_composition(reg, S, out):
+def fig_composition(reg, S, out, name):
     V = Values(reg)
     measures = [("Reviewable", "Any reviewable"), ("AgentSpecific", "Agent-specific"), ("General", "General"),
                 ("HighPriority", "High priority")]
@@ -207,10 +213,10 @@ def fig_composition(reg, S, out):
     style(ax)
     ax.legend(frameon=False, fontsize=5.8, ncol=4, loc="upper center", bbox_to_anchor=(0.4, -0.2), handlelength=1,
               columnspacing=0.9)
-    save(fig, out, "fig_composition", V)
+    save(fig, out, name, V)
 
 
-def fig_skillmd_vs_folder(reg, S, out):
+def fig_skillmd_vs_folder(reg, S, out, name):
     V = Values(reg)
     rows = [("Cisco, initial 1k\ndefault analyzers", "InitialCiscoSkillMdDefaultPct", "InitialCiscoFullFolderDefaultPct"),
             ("Cisco, initial 1k\n+ behavioral analyzer", "InitialCiscoSkillMdBehavioralPct",
@@ -219,10 +225,17 @@ def fig_skillmd_vs_folder(reg, S, out):
             (f"{TOOL_LABEL},\nfull release", "FullPrimarySkillMdOnlyFlagPct", "FullPrimaryReviewablePct")]
     fig, ax = plt.subplots(figsize=(W1, 2.05))
     for i, (lab, a, b) in enumerate(rows):
-        va, la = V.get(a, lab.replace("\n", " ") + " SKILL.md only")
+        estimated = i == len(rows) - 1     # the analyzer row: SKILL.md-only value derived from evidence locations
+        va, la = V.get(a, lab.replace("\n", " ") + (" SKILL.md only (estimated from evidence locations)"
+                                                    if estimated else " SKILL.md only (restricted-scope scan)"))
         vb, lb = V.get(b, lab.replace("\n", " ") + " full folder")
-        ax.hlines(i, va, vb, color=GRID, linewidth=2.2)
-        ax.scatter([va], [i], color=PAL[1], s=18, zorder=3, edgecolor="white", label="SKILL.md only" if i == 0 else None)
+        ax.hlines(i, va, vb, color=GRID, linewidth=2.2, linestyles="dotted" if estimated else "solid")
+        if estimated:
+            ax.scatter([va], [i], facecolor="white", edgecolor=PAL[1], linewidth=1.0, s=16, zorder=3,
+                       label=f"SKILL.md only, estimated ({TOOL_LABEL})")
+        else:
+            ax.scatter([va], [i], color=PAL[1], s=18, zorder=3, edgecolor="white",
+                       label="SKILL.md-only scan (Cisco)" if i == 0 else None)
         ax.scatter([vb], [i], color=PAL[0], s=18, zorder=3, edgecolor="white", label="Full folder" if i == 0 else None)
         ax.text(va, i - 0.2, la + "%", fontsize=5.6, color=INK, ha="center", va="bottom")
         ax.text(vb + 0.4, i, lb + "%", fontsize=5.6, color=INK, va="center")
@@ -232,13 +245,131 @@ def fig_skillmd_vs_folder(reg, S, out):
     ax.set_xlim(0, 18)
     ax.set_xlabel("% of skills flagged")
     style(ax)
-    ax.legend(frameon=False, fontsize=5.8, ncol=2, loc="upper center", bbox_to_anchor=(0.35, -0.24))
-    fig.text(0.0, -0.56, "* Extended 1k: SKILL.md only with default analyzers,\nfull folder with the behavioral analyzer. "
-             "Cisco rows: design-weighted samples.", fontsize=5.0, color=INK2, transform=ax.transAxes)
-    save(fig, out, "fig_skillmd_vs_folder", V)
+    h, l = ax.get_legend_handles_labels()
+    order = [l.index("SKILL.md-only scan (Cisco)"), l.index(f"SKILL.md only, estimated ({TOOL_LABEL})"),
+             l.index("Full folder")]
+    ax.legend([h[k] for k in order], [l[k] for k in order], frameon=False, fontsize=5.6, ncol=2,
+              loc="upper center", bbox_to_anchor=(0.32, -0.24), handletextpad=0.3, columnspacing=0.9)
+    fig.text(0.0, -0.62, f"Cisco: separate scans of SKILL.md alone and of the full folder (design-weighted samples).\n"
+             f"{TOOL_LABEL}: one full-folder scan; the open marker counts skills with a finding located in "
+             f"SKILL.md.\n* Extended 1k: SKILL.md only with default analyzers, full folder with the behavioral "
+             f"analyzer.", fontsize=4.9, color=INK2, transform=ax.transAxes, linespacing=1.3)
+    save(fig, out, name, V)
 
 
-def fig_heldout_comparison(reg, S, out):
+def theme_families(S) -> dict:
+    """Taxonomy category of each agent theme, derived from its capabilities (capability_prevalence.csv)."""
+    caps = S.csv(f"{macro_specs.TAB}/capability_prevalence.csv")
+    out = {}
+    for row in S.csv(f"{macro_specs.TAB}/agent_themes.csv").rows:
+        cats = {caps.row(capability=c)["category"] for c in row["capabilities"].split(";")}
+        if len(cats) != 1:
+            raise MacroError(f"agent theme {row['theme']!r} spans several categories: {sorted(cats)}")
+        out[row["theme"]] = cats.pop()
+    return out
+
+
+AGENT_THEME_LABELS = {   # shorter display names for the theme names in agent_themes.csv
+    "Agent-to-agent (external agent launch)": "Launching external agents",
+    "Persistent agent config / memory": "Agent config & memory changes",
+    "Instruction manipulation & remote instructions": "Instruction manipulation",
+    "Outward actions without confirmation": "Outward actions, no confirmation",
+    "Scheduling / recurring execution": "Scheduling & recurring runs",
+    "Approval/confirmation bypass": "Approval bypass",
+    "Nested-agent guard removal": "Nested-agent guard removal",
+}
+
+
+def fig_agent_behavior_prevalence(reg, S, out, name):
+    """Agent-specific behavior themes (all themes whose capabilities fall in T1-T3), primary population."""
+    V = Values(reg)
+    fam = theme_families(S)
+    rows = []
+    for theme, code in macro_specs.THEME_CODES.items():
+        if fam[theme] not in macro_specs.AGENT_FAMILIES:
+            V.computed(f"excluded theme: {theme}", 0.0, f"category {fam[theme]} (not agent-specific)",
+                       f"{macro_specs.TAB}/capability_prevalence.csv")
+            continue
+        b = "FullPrimaryTheme" + code
+        pct, lab = V.get(b + "Pct", f"{theme} %")
+        lo, hi = V.ci(b, theme)
+        _, repos = V.get(b + "Repositories", f"{theme} repositories")
+        rows.append((AGENT_THEME_LABELS.get(theme, theme), fam[theme], pct, lo, hi, lab, repos))
+    rows.sort(key=lambda r: -r[2])
+    fig, ax = plt.subplots(figsize=(W1 - 1.35, 2.1))
+    y = np.arange(len(rows))
+    ax.barh(y, [r[2] for r in rows], color=PAL[0], height=0.6, edgecolor="white", linewidth=1)
+    ax.errorbar([r[2] for r in rows], y, xerr=[[r[2] - r[3] for r in rows], [r[4] - r[2] for r in rows]],
+                fmt="none", ecolor=INK2, elinewidth=0.6, capsize=1.2)
+    xmax = max(r[4] for r in rows)
+    for yi, r in zip(y, rows):
+        ax.text(r[4] + xmax * 0.02, yi, f"{r[5]}%", va="center", fontsize=6.0, color=INK)
+        ax.text(xmax * 1.62, yi, r[6], va="center", ha="right", fontsize=5.4, color=INK2)
+    ax.text(xmax * 1.62, -0.85, "repositories", va="center", ha="right", fontsize=5.4, color=INK2)
+    ax.set_yticks(y, [f"{r[0]} ({r[1]})" for r in rows], fontsize=5.9, color=INK)
+    ax.invert_yaxis()
+    ax.set_ylim(len(rows) - 0.5, -1.2)
+    ax.set_xlim(0, xmax * 1.62)
+    ax.set_xticks(range(0, int(xmax) + 1))
+    ax.set_xlabel("% of primary-population skills (95% CI)", fontsize=6.2)
+    style(ax)
+    save(fig, out, name, V)
+
+
+def fig_scanner_detection_gap(reg, S, out, name):
+    """Audited security-relevant behaviors located by each final tool, by behavior family (counts k/n)."""
+    V = Values(reg)
+    rf = macro_specs.recall_families(S)
+    tools = [(tc, TOOL_LABEL if tc == "SkillFathom" else tc) for tc, _ in macro_specs.RECALL_TOOLS]
+    cols = tools + [("Any", "Any of\nthe 3")]
+    grid, labels, kinds = [], [], []
+    for code, label, fams, kind in rf["rows"]:
+        if code == "All":
+            _, n = V.get("HeldoutRecallBehaviors", "all behaviors n")
+            cells = []
+            for tc, _ in tools:
+                _, k = V.get(f"Heldout{tc}RecallCount", f"all behaviors found by {tc}")
+                cells.append(k)
+            cells.append(V.get("HeldoutRecallFinalAnyFound", "all behaviors found by any of the three")[1])
+        else:
+            b = f"HeldoutRecall{code}"
+            _, n = V.get(b + "Behaviors", f"{label} n")
+            cells = [V.get(f"{b}{tc}Found", f"{label} found by {tc}")[1] for tc, _ in tools]
+            cells.append(V.get(b + "AnyFound", f"{label} found by any of the three")[1])
+        grid.append([(int(k), int(n)) for k in cells])
+        labels.append(label)
+        kinds.append(kind)
+    fig, ax = plt.subplots(figsize=(W1 - 1.65, 2.35))
+    shade = ["#ffffff", "#dceafb", "#b4d2f6", "#85b5ef", "#5b9be8"]    # light steps of the palette blue
+    for i, (row, kind) in enumerate(zip(grid, kinds)):
+        summary = kind in ("agent-subtotal", "general-subtotal", "total")
+        for j, (k, n) in enumerate(row):
+            fc = "#f1f0ec" if summary else shade[min(k, len(shade) - 1)]
+            ax.add_patch(matplotlib.patches.Rectangle((j, i), 1, 1, facecolor=fc, edgecolor="white", linewidth=1.2))
+            ax.text(j + 0.5, i + 0.5, f"{k}/{n}", ha="center", va="center", fontsize=5.8, color=INK,
+                    fontweight="bold" if summary else "normal")
+    ax.set_xlim(0, len(cols))
+    ax.set_ylim(len(grid), 0)
+    ax.set_xticks(np.arange(len(cols)) + 0.5, [c[1] for c in cols], fontsize=5.0, color=INK)
+    ax.xaxis.tick_top()
+    ax.set_yticks(np.arange(len(grid)) + 0.5,
+                  [("   " if k in ("agent", "general") else "") + lab for lab, k in zip(labels, kinds)],
+                  fontsize=6.0, color=INK)
+    for t, k in zip(ax.get_yticklabels(), kinds):
+        if k not in ("agent", "general"):
+            t.set_fontweight("bold")
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    ax.tick_params(length=0)
+    ax.axvline(len(tools), color=INK2, linewidth=0.6)
+    fig.text(-0.95, -0.05, "Cells: audited behaviors the tool located (alert within \u00b13 lines of the\naudited line) / "
+             "audited behaviors. AI-assisted audit of held-out skills.\nGeneral families with fewer than "
+             f"{V.get('HeldoutRecallMinRow', 'pooling threshold')[1]} behaviors are pooled.",
+             fontsize=4.9, color=INK2, transform=ax.transAxes, va="top", linespacing=1.3)
+    save(fig, out, name, V)
+
+
+def fig_heldout_comparison(reg, S, out, name):
     V = Values(reg)
     tools = [("SkillFathom", TOOL_LABEL), ("Cisco", "Cisco\nskill-scanner"), ("MalSkills", "MalSkills")]
     _, nrec = V.get("HeldoutRecallBehaviors", "recall denominator")
@@ -264,10 +395,10 @@ def fig_heldout_comparison(reg, S, out):
     ax.set_ylim(0, 112)
     style(ax, "y")
     ax.legend(frameon=False, fontsize=5.6, ncol=2, loc="upper center", bbox_to_anchor=(0.45, -0.25), handlelength=1)
-    save(fig, out, "fig_heldout_comparison", V)
+    save(fig, out, name, V)
 
 
-def fig_headline_populations(reg, S, out):
+def fig_headline_populations(reg, S, out, name):
     V = Values(reg)
     pops = [("Sample", "13k sample (census)", PAL[3], True),
             ("FullPrimary", "Full release: eligible, non-corpus", PAL[0], True),
@@ -296,18 +427,23 @@ def fig_headline_populations(reg, S, out):
               columnspacing=0.8)
     fig.text(0.0, -0.42, "◆ no interval computed for the all-non-corpus population", fontsize=5.0, color=INK2,
              transform=ax.transAxes)
-    save(fig, out, "fig_headline_populations", V)
+    save(fig, out, name, V)
 
 
-FIGURES = {"fig_categories": fig_categories, "fig_evidence_location": fig_evidence_location,
-           "fig_composition": fig_composition, "fig_skillmd_vs_folder": fig_skillmd_vs_folder,
-           "fig_heldout_comparison": fig_heldout_comparison, "fig_headline_populations": fig_headline_populations}
-assert list(FIGURES) == MANUSCRIPT
+FIGURES = {"fig_category_prevalence_full": fig_categories, "fig_agent_behavior_prevalence": fig_agent_behavior_prevalence,
+           "fig_evidence_location_full": fig_evidence_location, "fig_scanner_detection_gap": fig_scanner_detection_gap,
+           "fig_prevalence_by_composition_full": fig_composition, "fig_skillmd_vs_full_folder": fig_skillmd_vs_folder}
+OPTIONAL_FIGURES = {"fig_heldout_comparison": fig_heldout_comparison,
+                    "fig_headline_populations": fig_headline_populations}
+assert list(FIGURES) == MANUSCRIPT and list(OPTIONAL_FIGURES) == OPTIONAL
 
 
 def generate(reg: Registry, S: Sources, out: Path = DEFAULT_OUT) -> list[str]:
+    """Draw the manuscript figures into out/ and the optional ones into out/supplementary/."""
     for name, f in FIGURES.items():
-        f(reg, S, out)
+        f(reg, S, out, name)
+    for name, f in OPTIONAL_FIGURES.items():
+        f(reg, S, out / SUPPLEMENTARY_DIR, name)
     return list(FIGURES)
 
 
