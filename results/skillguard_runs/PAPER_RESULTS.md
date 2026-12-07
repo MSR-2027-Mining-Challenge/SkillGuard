@@ -11,7 +11,7 @@ All numbers are reproducible from committed scripts and data. All precision and 
 | Held-out precision, SkillGuard V3.1 → V3.2 → V3.3 (claim correct) | 69.3 → 77.5 → **87.3%** | `heldout_v33/tables/tool_comparison.csv` |
 | Held-out security-relevant alert share, V3.3 vs Cisco vs MalSkills SSOs | **70.6%** vs 10.9% vs 16.6% | same |
 | Held-out correct-and-accurately-labelled alerts, V3.3 vs Cisco | 66.7% vs 34.6% | same |
-| Held-out recall: audited security-relevant behaviors located (±3 lines), any tool | 19/73 (26%); V3.3 9, MalSkills 10, Cisco 3 | `heldout_v33/tables/recall_audit.csv` |
+| Held-out recall: audited security-relevant behaviors located (±3 lines), any tool | 19/73 (26%) by any of the five tools incl. prototypes V3.1/V3.2; **18/73** by any of the three final tools; V3.3 9, MalSkills 10, Cisco 3 (corrected 2026-12-06: 19 was quoted next to the three final tools) | `heldout_v33/tables/recall_audit.csv` |
 | Median runtime per skill: V3.3 / Cisco behavioral / MalSkills static | 30 ms / 2.5 s / 16.5 s | `heldout_v33/summary.json` |
 | Census: skills with ≥ 1 reviewable finding (11,229 eligible, non-corpus) | **13.7%** (12.9–14.5) | `fullsample_v33/stats.json` |
 | Census: agent-specific (T1–T3) vs general (T4–T7, T9, T10) categories | 11.9% vs 3.0% | same |

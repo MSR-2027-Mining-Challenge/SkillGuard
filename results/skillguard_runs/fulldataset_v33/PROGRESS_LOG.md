@@ -36,6 +36,8 @@ not applied to code or artifacts. The detection logic was not modified; `run_sca
 
 12. (2026-12-06) Figure refinement: six manuscript figures drawn from the verified macro registry (`../paper/generate_figures.py`), every printed label equal to a macro and listed in `figure_data/`; new `fig_headline_populations` (13k sample, primary population, all non-corpus). `build_paper_package.py` now regenerates macros, tables and manuscript figures in one command and exports the 14-figure collection separately under `supplementary/`. Fixed two supplementary labels (T8 colour in `fig_category_prevalence_full`, "Any chain" in `fig_prevalence_by_composition_full`). No scan rerun; analyzer unchanged.
 
+13. (2026-12-06) Results-figure selection aligned with the Overleaf project: the six results figures now carry the Overleaf file names. Two are new: `fig_agent_behavior_prevalence` (agent-specific themes from the theme macros) and `fig_scanner_detection_gap` (held-out recall audit as counts k/n by behavior family; audit categories mapped to T1–T10 in `../paper/macro_specs.py`; the per-behavior table is checked against `summary.json`). The coverage figure now separates Cisco's SKILL.md-only scans from the analyzer's evidence-derived estimate. The held-out comparison and headline-populations figures are optional, in `supplementary/`. Correction K18: the any-tool recall of 19/73 covers five tools including the prototypes; the three final tools together locate 18 (PAPER_RESULTS.md corrected, REPORT_heldout.md annotated). No scan rerun; analyzer unchanged.
+
 ## How to resume
 
 ```bash

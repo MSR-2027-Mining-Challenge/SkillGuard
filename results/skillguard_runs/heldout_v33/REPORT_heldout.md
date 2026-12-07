@@ -50,7 +50,7 @@
 - **V3.3 per capability** (`tables/precision_by_claim.csv`):
   - tool pre-approval 14/14, combination "instruction runs sensitive script" 6/6, scheduler 5/5, untrusted-input-with-agent-power 4/5, agent-config modification 20/24;
   - weakest: approval-bypass instructions, 1/4 correct.
-- **Recall is low for every tool.** Of 73 audited security-relevant behaviors, any tool has an alert near only 19 (26%). Undetected by all tools:
+- **Recall is low for every tool.** Of 73 audited security-relevant behaviors, any tool has an alert near only 19 (26%; any of the five tools, prototypes V3.1 and V3.2 included; 18 for the three final tools V3.3, Cisco and MalSkills, note added 2026-12-06). Undetected by all tools:
   - credential use (7), irreversible outward actions (6), agent-config persistence (5);
   - indirect prompt-injection exposure, hidden instructions, PII handling and secrets (3 each).
   At skill level, V3.3 flags the skills that contain 40 of the 73 behaviors (Cisco 37, MalSkills 37). Of 14 *concerning* audited behaviors, V3.3 locates 4, V3.2 3, Cisco 2 and MalSkills 1.

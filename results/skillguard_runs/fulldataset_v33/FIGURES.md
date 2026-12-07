@@ -9,18 +9,22 @@ held-out and next1000 tables. Each figure has a vector PDF (paper), a 300-dpi PN
   relies on colour alone.
 - Regenerate: `.venv/bin/python -I results/skillguard_runs/fulldataset_v33/figures_full.py`.
 
-**This is the complete exploratory and supplementary collection.** The figures selected for the manuscript are
-redrawn from the verified LaTeX macros by `../paper/generate_figures.py` (`fig_categories`, `fig_evidence_location`,
-`fig_composition`, `fig_skillmd_vs_folder`, `fig_heldout_comparison`, and the new `fig_headline_populations`).
-`../paper/build_paper_package.py` exports them to `paper/overleaf_export/figures/` and this collection, separately,
-to `paper/overleaf_export/supplementary/`. See `paper/overleaf_export/INTEGRATION_GUIDE.md`, Section 6.
+**This is the complete exploratory and supplementary collection.** The six results figures used in the manuscript
+are drawn from the verified LaTeX macros by `../paper/generate_figures.py`, under the file names of the Overleaf
+project: `fig_category_prevalence_full`, `fig_agent_behavior_prevalence` (refined from `fig_agent_themes_full`),
+`fig_evidence_location_full`, `fig_scanner_detection_gap` (new, from the held-out recall audit),
+`fig_prevalence_by_composition_full` and `fig_skillmd_vs_full_folder` (coverage, RQ3). Four of them share a file name
+with a figure below. Those four are refined versions, and the files here are their earlier drafts.
+`../paper/build_paper_package.py` exports the results figures to `paper/overleaf_export/figures/` and the rest of this
+collection, with the optional `fig_heldout_comparison` and `fig_headline_populations`, to
+`paper/overleaf_export/supplementary/`. See `paper/overleaf_export/INTEGRATION_GUIDE.md`, Section 6.
 
 | Figure | RQ | Shows | Paper space? |
 |---|---|---|---|
 | `fig_category_prevalence_full` | RQ1 | % of primary skills per category T1–T10 with bootstrap CIs; agent-specific vs general colour | **Yes**: headline figure; replaces the census version |
 | `fig_evidence_location_full` | RQ1/RQ3 | Share of reviewable findings by evidence location per category, **now including T8** (chain member locations) | **Yes**: core "beyond code" evidence; fixes the missing T8 |
 | `fig_prevalence_by_composition_full` | RQ3 | Flag rates by stratum (any, agent-specific, general, any chain) | **Yes**, or merge into a table |
-| `fig_skillmd_vs_full_folder` | RQ2/RQ3 | SKILL.md-only vs full-folder flag rates: Cisco main1000 per configuration (default; + behavioral), Cisco next1000 (mixed configuration, marked), SkillFathom (full). Revised 2026-12-06: values read from the main1000 table instead of typed in, next1000 corpus-excluded subset | **Yes**: compact RQ2 contrast; caption must state the different sets and weighting |
+| `fig_skillmd_vs_full_folder` | RQ3 | SKILL.md-only vs full-folder flag rates: Cisco main1000 per configuration (default; + behavioral), Cisco next1000 (mixed configuration, marked), SkillFathom (full). Revised 2026-12-06: values read from the main1000 table instead of typed in, next1000 corpus-excluded subset | **Yes**: compact RQ2 contrast; caption must state the different sets and weighting |
 | `fig_heldout_scanner_comparison` | RQ2 | Held-out alert correctness and security relevance, recall of 73 audited behaviors, per tool | **Yes** (or the existing held-out table) |
 | `fig_agent_themes_full` | RQ1 | Ten agent themes with % of skills and repository counts | Maybe: strong for the agent-specific narrative; overlaps with the subcategory figure |
 | `fig_agent_theme_pairs_full` | RQ1 | Heatmap of skills combining two agent themes | Maybe: supports the "orchestration" pattern; use if there is space for co-occurrence |
@@ -50,3 +54,7 @@ executable code is the most common location (48%).
 - `fig_prevalence_by_composition_full` labelled the chain series "Cross-file chain", but it plots `chain_pct`, the share
   of skills with any chain (single-file chains included). The label now reads "Any chain".
 - The manuscript versions of the selected figures are in `../paper/` (see above); this collection keeps all 14.
+- Caption details for the results figures: T8 means behavioral chains (within one file or across files), not only
+  cross-file chains; the coverage figure (`fig_skillmd_vs_full_folder`, RQ3) separates Cisco's restricted-scope
+  SKILL.md-only scans from the analyzer's SKILL.md-only estimate, which is derived from the evidence locations of one
+  full-folder scan.
